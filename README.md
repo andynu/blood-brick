@@ -82,7 +82,7 @@ npm run check     # type checks (needs deno), Blood check and lint
 
 `dist/` is then a folder of static files that any web server can host. Opening `index.html` straight from the disk does not work.
 
-Add `?level=5` to the address to start there, `?seed=5` to repeat a game's luck, or `?debug` for keys that drop each power, skip levels and let the computer play. `web/source/debug.ts` has the full list.
+Add `?level=5` to the address to start there, `?seed=5` to repeat a game's luck, or `?debug` for keys that drop each power, skip levels and let the computer play. `?autoplay` just plays by itself, and `?autoplay=sepsis,necrosis` shows off the powers you name. `web/source/debug.ts` has the full list.
 
 ## Where things are
 

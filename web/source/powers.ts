@@ -25,6 +25,8 @@ export const SCAB = 7
 export const SYRINGE = 8
 export const HEMORRHAGE = 3
 export const FEVER = 9
+export const SEPSIS = 10
+export const NECROSIS = 11
 export const ADRENALINE = 12
 export const ANEMIA = 13
 

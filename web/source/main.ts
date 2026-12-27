@@ -1,7 +1,7 @@
 // Runs the game: input in, fixed steps, picture out.
 import { boostHeat, createBoost } from "./boost.ts"
 import { createCalmMode } from "./calm.ts"
-import { autopilotX, createDebugTools, paddleX } from "./debug.ts"
+import { autopilotX, createDebugTools, paddleX, startAutoplay } from "./debug.ts"
 import { BUTTONS, type Engine, loadEngine, STEP_MS } from "./engine.ts"
 import { createFullscreenButton } from "./fullscreen.ts"
 import { type Command, listenToInput } from "./input.ts"
@@ -19,9 +19,10 @@ const FRAME_TIMES_KEPT = 600
 /** Clicks meant for the ball that was just lost must not start a new game. */
 const RESTART_DELAY_MS = 1500
 
-// ?seed=5 repeats a game's luck, ?level=3 starts there, and ?debug adds the tools in debug.ts.
+// ?seed=5 repeats a game's luck, ?level=3 starts there, and ?debug and ?autoplay are in debug.ts.
 const options = new URLSearchParams(location.search)
-const isDebugging = options.has("debug")
+const autoplay = options.get("autoplay")
+const isDebugging = options.has("debug") || autoplay !== null
 const firstLevel = Number(options.get("level"))
 /** Games that did not start at the start do not count. */
 const isPractice = isDebugging || firstLevel > 1
@@ -63,6 +64,7 @@ function runGame(engine: Engine, canvas: HTMLCanvasElement) {
   const clock = {
     frozen: false,
     autopilot: false,
+    restart,
     run(stepCount: number) {
       advance(stepCount)
       draw()
@@ -202,7 +204,8 @@ function runGame(engine: Engine, canvas: HTMLCanvasElement) {
   addEventListener("resize", resize)
   // Later, because the field still has the focus while this event is sent.
   addEventListener("focusout", () => setTimeout(resize))
-  addEventListener("blur", pauseWhenAway)
+  // Nobody has to be at the keys to watch.
+  addEventListener("blur", () => clock.autopilot || pauseWhenAway())
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) pauseWhenAway()
   })
@@ -212,6 +215,7 @@ function runGame(engine: Engine, canvas: HTMLCanvasElement) {
   if (isDebugging) {
     Object.assign(window, { bloodbrick: createDebugTools(engine, clock) })
     begin()
+    if (autoplay !== null) startAutoplay(engine, clock, autoplay)
   }
 }
 
