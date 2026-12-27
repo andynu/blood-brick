@@ -29,6 +29,7 @@ test "a calm game throws no blood and shows bricks at their size" {
         assert world.spray.droplet_count == 0
         assert world.goo.swells[0].position == 0.0
     }
+    assert world.game.score > 0 && world.spray.droplet_count == 0
 }
 
 test "blood stays inside the walls, finite, and within its speed limit" {

@@ -371,6 +371,7 @@ test "every level can be finished, and nothing ever leaves the board" {
             assert game.paddle_x <= BOARD_WIDTH - game.paddle_half_width + 0.001
             game.forget_events()
         }
+        assert step > 0 && game.level == level + 1
     }
 }
 
