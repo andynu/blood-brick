@@ -32,6 +32,16 @@ test "a calm game throws no blood and shows bricks at their size" {
     assert world.game.score > 0 && world.spray.droplet_count == 0
 }
 
+test "nothing the shader draws flickers in a calm game" {
+    let world = new_world(true)
+    let before = shader_seconds(world.goo)
+    play(mut world, 1000) { _ => }
+    assert shader_seconds(world.goo) == before
+    // It carries on when calm is turned off.
+    world.goo.set_calm(false)
+    assert shader_seconds(world.goo) > before
+}
+
 test "blood stays inside the walls, finite, and within its speed limit" {
     let world = new_world(false)
     let most = 0u64

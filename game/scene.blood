@@ -6,6 +6,9 @@
 namespace bloodbrick
 
 pub const BYTES_PER_TEXEL: u64 = 4
+/// The shader's glows and flickers all follow `goo_seconds`, so a calm game stops
+/// it. At this moment a scab about to fall off is showing.
+const CALM_SECONDS: f32 = 0.1
 
 @repr(C)
 pub struct Scene {
@@ -83,8 +86,10 @@ fn draw_bricks(game: Game, goo: Goo, mut brick_texels: [u8]) {
     }
 }
 
+fn shader_seconds(goo: Goo) -> f32 { if goo.calm { CALM_SECONDS } else { goo.age_ms * 0.001 } }
+
 pub fn draw_scene(game: Game, goo: Goo, mut scene: Scene, mut brick_texels: [u8]) {
-    scene.goo_seconds = goo.age_ms * 0.001
+    scene.goo_seconds = shader_seconds(goo)
     scene.board_dip = goo.dip.position
     draw_balls(game, goo, mut scene)
     draw_paddle(game, goo, mut scene)

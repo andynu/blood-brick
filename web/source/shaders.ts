@@ -373,7 +373,8 @@ vec4 goo_ink(vec2 point) {
     float inside = smoothstep(-.02, -.22, nearest_ball);
     vec4 pale = vec4(mix(vec3(1., .62, .62), PAPER, inside), max(lit.a, .97));
     if (power_share[${FEVER}] > 0.) {
-      float flicker = .5 + .5 * sin(goo_seconds * 23. + point.y * 9.);
+      // The pattern goes with the ball. Fixed to the board, it would flicker even in a calm game.
+      float flicker = .5 + .5 * sin(goo_seconds * 23. + nearest_ball * 9.);
       pale.rgb = mix(vec3(1., .22, .10), vec3(1., .85, .55), inside * (.45 + .55 * flicker));
     }
     if (power_share[${HEMORRHAGE}] > 0.) {
