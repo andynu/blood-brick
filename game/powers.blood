@@ -25,7 +25,7 @@ pub const SYRINGE: u8 = 8
 pub const FEVER: u8 = 9
 /// Breaks every cyst at once.
 pub const SEPSIS: u8 = 10
-/// Turns callus to flesh, and leaves bone and tumors one hit from breaking.
+/// Turns callus and scars to flesh, and leaves bone and tumors one hit from breaking.
 pub const NECROSIS: u8 = 11
 /// Bad: speeds every ball up. The shader draws this and all after it as bad.
 pub const ADRENALINE: u8 = 12
@@ -80,7 +80,9 @@ fn can_fall(game: Game, power: u8) -> bool {
     false
 }
 
-fn is_tough(game: Game, index: u64) -> bool { game.bricks[index] == CALLUS || game.hits_left[index] > 1 }
+fn is_callous(kind: u8) -> bool { kind == CALLUS || kind == SCAR }
+
+fn is_tough(game: Game, index: u64) -> bool { is_callous(game.bricks[index]) || game.hits_left[index] > 1 }
 
 fn choose_power(mut game: Game) -> u8 {
     let total: u64 = 0
@@ -140,7 +142,7 @@ fn break_cysts(mut game: Game) {
 fn soften_bricks(mut game: Game) {
     for index in 0..BRICK_COUNT {
         if !is_tough(game, index) { continue }
-        if game.bricks[index] == CALLUS { game.bricks[index] = LAST_FLESH }
+        if is_callous(game.bricks[index]) { game.bricks[index] = LAST_FLESH }
         game.hits_left[index] = 1
         emit(mut game, .BrickHit { index, is_callus: false })
     }

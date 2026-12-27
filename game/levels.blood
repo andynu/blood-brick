@@ -2,10 +2,10 @@
 ///
 /// . is a gap, 1 to 6 are flesh, B is bone (two hits), # is callus (never
 /// breaks), o is a cyst (bursts its neighbors) and T is a tumor (grows new
-/// bricks around itself until it is gone).
+/// bricks around itself until it is gone). S is a scar (turns to callus when hit).
 namespace bloodbrick
 
-pub const LEVEL_COUNT: u32 = 12
+pub const LEVEL_COUNT: u32 = 13
 pub const PICTURE_ROWS: u64 = 10
 
 pub fn level_picture(level: u32) -> [str; 10] {
@@ -94,7 +94,19 @@ pub fn level_picture(level: u32) -> [str; 10] {
             "..........",
             "..........",
         ]
-        7u32 => [ // marrow
+        7u32 => [ // sutures
+            "11S1111S11",
+            "11S1111S11",
+            "11o1SS1o11",
+            "2222SS2222",
+            "S222222222",
+            "S22o22o22S",
+            "222222222S",
+            "3333SS3333",
+            "33oS33So33",
+            "3333333333",
+        ]
+        8u32 => [ // marrow
             "BBBBBBBBBB",
             "B33333333B",
             "B3oooooo3B",
@@ -106,11 +118,11 @@ pub fn level_picture(level: u32) -> [str; 10] {
             ".BBBBBBBB.",
             "..........",
         ]
-        8u32 => [ // valves
+        9u32 => [ // valves
             "5555555555",
             "3333333333",
             "#...##...#",
-            "1111111111",
+            "11S1111S11",
             "2222oo2222",
             "...#..#...",
             "4444444444",
@@ -118,7 +130,7 @@ pub fn level_picture(level: u32) -> [str; 10] {
             "....##....",
             "..........",
         ]
-        9u32 => [ // eye
+        10u32 => [ // eye
             "....11....",
             "..111111..",
             ".11444411.",
@@ -130,10 +142,10 @@ pub fn level_picture(level: u32) -> [str; 10] {
             "....11....",
             "..........",
         ]
-        10u32 => [ // plaque
+        11u32 => [ // plaque
             "o1#1o1#1o1",
             "1B1B1B1B1B",
-            "3333333333",
+            "33S3333S33",
             "B1#1B1#1B1",
             "1o1B1o1B1o",
             "5555555555",
@@ -169,6 +181,7 @@ fn kind_for_symbol(symbol: u8) -> u8 {
         '#' => CALLUS
         'o' => CYST
         'T' => TUMOR
+        'S' => SCAR
         _ => EMPTY
     }
 }

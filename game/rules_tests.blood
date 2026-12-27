@@ -54,20 +54,21 @@ test "every level is ten rows of ten known symbols" {
     }
 }
 
-test "no brick is walled in by callus" {
+test "no brick is walled in by callus, even with every scar hardened" {
     for level in 1..=LEVEL_COUNT {
         let game = Game.new(1)
         start_level(mut game, level)
-        // Spread upward from below the bricks, through everything but callus.
+        // Spread upward from below the bricks. Callus and scars can be reached, but not passed.
         let reached = [false; 120]
         for column in 0..BRICK_COLUMNS { reached[brick_index(BRICK_ROWS - 1, column)] = true }
         for _ in 0..BRICK_COUNT {
             for row in 0..BRICK_ROWS {
                 for column in 0..BRICK_COLUMNS {
-                    if game.kind_at(row, column) == CALLUS { continue }
                     for step in [(0i32, 1i32), (0i32, -1i32), (1i32, 0i32), (-1i32, 0i32)] {
                         let (down, across) = step
-                        if is_inside(row + down, column + across) && reached[brick_index(row + down, column + across)] {
+                        if !is_inside(row + down, column + across) { continue }
+                        if is_callous(game.kind_at(row + down, column + across)) { continue }
+                        if reached[brick_index(row + down, column + across)] {
                             reached[brick_index(row, column)] = true
                         }
                     }
@@ -168,6 +169,37 @@ test "bone takes two hits, callus any number" {
     assert game.kind_at(3, 4) == CALLUS
 }
 
+test "a scar hardens when hit, earns points once, and need not go after that" {
+    let game = game_with_one_brick()
+    place(mut game, 5, 5, SCAR)
+    assert game.bricks_left() == 2
+    hit_brick(mut game, 5, 5, STRAIGHT_UP)
+    assert game.kind_at(5, 5) == CALLUS && game.bricks_left() == 1 && game.score == 30
+    hit_brick(mut game, 5, 5, STRAIGHT_UP)
+    assert game.kind_at(5, 5) == CALLUS && game.score == 30
+}
+
+test "a burst hardens scars, and necrosis turns them to flesh" {
+    let game = game_with_one_brick()
+    place(mut game, 5, 5, CYST)
+    place(mut game, 5, 6, SCAR)
+    place(mut game, 7, 2, SCAR)
+    hit_brick(mut game, 5, 5, STRAIGHT_UP)
+    wait_ms(mut game, FUSE_MS)
+    assert game.kind_at(5, 6) == CALLUS && game.kind_at(7, 2) == SCAR
+    start_power(mut game, NECROSIS)
+    assert game.kind_at(5, 6) == LAST_FLESH && game.kind_at(7, 2) == LAST_FLESH
+}
+
+test "fever breaks a scar and flies on" {
+    let game = game_with_one_brick()
+    place(mut game, 5, 5, SCAR)
+    start_power(mut game, FEVER)
+    fly(mut game, 11.0, 10.0, STRAIGHT_UP)
+    wait_ms(mut game, 250)
+    assert game.kind_at(5, 5) == EMPTY && game.balls[0].heading.y < 0.0 && game.score == 30
+}
+
 test "a cyst bursts its neighbors and sets off other cysts, but not callus" {
     let game = game_with_one_brick()
     place(mut game, 5, 5, CYST)
@@ -229,13 +261,14 @@ test "a finished game cannot be paused or brought back" {
 test "each kind of brick earns its points" {
     for expected in [
         (1u8, 10u32), (2u8, 10u32), (3u8, 20u32), (4u8, 20u32), (5u8, 30u32), (6u8, 30u32),
-        (BONE, 50u32), (CYST, 40u32), (TUMOR, 200u32), (INFECTED, 0u32),
+        (BONE, 50u32), (CYST, 40u32), (TUMOR, 200u32), (INFECTED, 0u32), (SCAR, 30u32),
     ] {
         let (kind, points) = expected
         let game = game_with_one_brick()
         place(mut game, 5, 5, kind)
         for _ in 0..game.hits_left[brick_index(5, 5)] { hit_brick(mut game, 5, 5, STRAIGHT_UP) }
-        assert game.kind_at(5, 5) == EMPTY && game.score == points
+        assert game.score == points
+        assert game.kind_at(5, 5) == if kind == SCAR { CALLUS } else { EMPTY }
     }
 }
 
@@ -432,7 +465,7 @@ test "sepsis and necrosis only fall when there is something for them to do" {
     assert !can_fall(game, SEPSIS) && !can_fall(game, NECROSIS)
     place(mut game, 5, 5, CYST)
     assert can_fall(game, SEPSIS) && !can_fall(game, NECROSIS)
-    for kind in [CALLUS, BONE, TUMOR] {
+    for kind in [CALLUS, BONE, TUMOR, SCAR] {
         place(mut game, 5, 5, kind)
         assert !can_fall(game, SEPSIS) && can_fall(game, NECROSIS)
     }

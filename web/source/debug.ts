@@ -70,6 +70,7 @@ export function autopilotX(engine: Engine): number {
 
 const CALLUS = 8
 const CYST = 9
+const SCAR = 12
 
 /** Whether a power would do anything to the bricks there are, as `can_fall` in game/powers.blood. */
 function hasWork(engine: Engine, power: number): boolean {
@@ -78,7 +79,7 @@ function hasWork(engine: Engine, power: number): boolean {
   for (let i = 0; i < brickTexels.length; i += 4) {
     const kind = brickTexels[i]
     if (power === SEPSIS && kind === CYST) return true
-    if (power === NECROSIS && (kind === CALLUS || (kind > 0 && brickTexels[i + 3] > 1))) return true
+    if (power === NECROSIS && (kind === CALLUS || kind === SCAR || (kind > 0 && brickTexels[i + 3] > 1))) return true
   }
   return false
 }

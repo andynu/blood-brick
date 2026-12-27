@@ -117,10 +117,18 @@ const int CALLUS = 8;
 const int CYST = 9;
 const int TUMOR = 10;
 const int INFECTED = 11;
+const int SCAR = 12;
 const float BONE_HITS = 2.;
 
 /** Ink for a dry brick. within_brick runs from -1 to 1 across, and -0.5 to 0.5 down. */
 vec4 dry_ink(int kind, vec3 normal, vec2 within_brick, float hits_left) {
+  if (kind == SCAR) {
+    // Pale healed skin, with a seam along the middle and stitches across it.
+    float seam = smoothstep(.07, .03, abs(within_brick.y + .05 * sin(within_brick.x * 9.)));
+    float stitch = smoothstep(.07, .03, abs(fract(within_brick.x * 2.5) - .5) / 2.5) * step(abs(within_brick.y), .24);
+    float thread = max(seam, stitch);
+    return vec4(mix(vec3(.93, .62, .60), vec3(.55, .02, .10), thread), mix(dry_light(normal) * 1.1, .95, thread));
+  }
   float tone = dry_light(normal) * KIND_TONES[kind];
   vec3 color = KIND_COLORS[kind];
   if (kind == 3) {
@@ -293,7 +301,7 @@ vec4 brick_ink(vec2 drawn_point) {
   }
   int kind = int(neighbor_texel[owner].r);
   vec2 within_brick = point - neighbor_centre[owner];
-  if (kind >= TUMOR) return sick_ink(kind, within_brick, edge_distance);
+  if (kind == TUMOR || kind == INFECTED) return sick_ink(kind, within_brick, edge_distance);
   float spacing = 1. / dots_per_cell;
   // A cyst is a sac of fresh blood that breathes.
   float bevel = kind == CYST ? .5 : BRICK_BEVEL;

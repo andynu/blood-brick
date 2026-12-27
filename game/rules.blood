@@ -36,7 +36,9 @@ pub const CYST: u8 = 9
 pub const TUMOR: u8 = 10
 /// What a tumor grows. It earns nothing.
 pub const INFECTED: u8 = 11
-const BRICK_POINTS: [u32; 12] = [0, 10, 10, 20, 20, 30, 30, 50, 0, 40, 200, 0]
+/// Hardens into callus when hit. Only fever breaks it.
+pub const SCAR: u8 = 12
+const BRICK_POINTS: [u32; 13] = [0, 10, 10, 20, 20, 30, 30, 50, 0, 40, 200, 0, 30]
 const BONE_HITS: u8 = 2
 const TUMOR_HITS: u8 = 4
 
@@ -314,6 +316,10 @@ pub fn Game.kind_at(game: Game, row: i32, column: i32) -> u8 {
 /// Hit the brick at a place that has one. `heading` is where the blow was going.
 fn hit_brick(mut game: Game, row: i32, column: i32, heading: Point) {
     let index = brick_index(row, column)
+    if game.bricks[index] == SCAR {
+        harden(mut game, index)
+        return
+    }
     let is_callus = game.bricks[index] == CALLUS
     if is_callus || game.hits_left[index] > 1 {
         if !is_callus { game.hits_left[index] -= 1 }
@@ -321,6 +327,14 @@ fn hit_brick(mut game: Game, row: i32, column: i32, heading: Point) {
         return
     }
     break_brick(mut game, index, heading)
+}
+
+/// A scar earns the same whether it hardens or breaks, but only once.
+fn harden(mut game: Game, index: u64) {
+    game.bricks[index] = CALLUS
+    raise_boost(mut game)
+    let _ = add_points(mut game, BRICK_POINTS[SCAR.to_u64()])
+    emit(mut game, .BrickHit { index, is_callus: true })
 }
 
 fn break_brick(mut game: Game, index: u64, heading: Point) {
@@ -351,6 +365,10 @@ fn burst(mut game: Game, index: u64) {
         for across in -1i32..=1i32 {
             let kind = game.kind_at(row + down, column + across)
             if kind == EMPTY || kind == CALLUS { continue }
+            if kind == SCAR {
+                harden(mut game, brick_index(row + down, column + across))
+                continue
+            }
             break_brick(mut game, brick_index(row + down, column + across), unit(across.to_f32() * 2.0, down.to_f32()))
         }
     }
@@ -524,15 +542,14 @@ fn bounce_off_bricks(mut game: Game, index: u64, mut ball: Ball) {
         ball.centre.y += contact.normal.y * (BALL_RADIUS - contact.distance)
         ball.heading = reflect(ball.heading, contact.normal)
         emit(mut game, .BallTurned { ball: index, normal: contact.normal })
-    } else {
-        // Fever goes through anything in one touch.
-        game.hits_left[brick_index(contact.row, contact.column)] = 1
     }
     if !is_callus {
         ball.bored_ms = 0
         if game.has_power(HEMORRHAGE) { game.fuses_ms[brick_index(contact.row, contact.column)] = FUSE_MS }
     }
-    hit_brick(mut game, contact.row, contact.column, heading)
+    // Fever goes through anything else in one touch.
+    if !is_callus && game.has_power(FEVER) { break_brick(mut game, brick_index(contact.row, contact.column), heading) }
+    else { hit_brick(mut game, contact.row, contact.column, heading) }
 }
 
 /// Where the ball lands on the paddle decides where it goes. That is how to aim.

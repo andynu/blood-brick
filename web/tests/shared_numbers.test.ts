@@ -47,7 +47,7 @@ test("sizes and timings match", () => {
 
 test("the shader and the rules agree on where things are and what bricks are", () => {
   const shaderNumber = (name: string) => Number(new RegExp(`const (?:int|float) ${name} = ([\\d.]+);`).exec(shaders)?.[1])
-  for (const name of ["BRICKS_TOP", "PADDLE_TOP", "PADDLE_HEIGHT", "BONE", "CALLUS", "CYST", "TUMOR", "INFECTED", "BONE_HITS"]) {
+  for (const name of ["BRICKS_TOP", "PADDLE_TOP", "PADDLE_HEIGHT", "BONE", "CALLUS", "CYST", "TUMOR", "INFECTED", "SCAR", "BONE_HITS"]) {
     assert.equal(shaderNumber(name), bloodNumber(rules, name), name)
   }
   assert.ok(shaders.includes(`point.y - ${bloodNumber(rules, "SCAB_TOP")};`), "SCAB_TOP")
