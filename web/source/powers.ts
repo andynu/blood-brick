@@ -15,19 +15,21 @@ export const POWERS: Record<number, Power> = {
   7: { name: "scab", description: "nothing gets past" },
   8: { name: "syringe", description: "hold to shoot" },
   9: { name: "fever", description: "burns straight through" },
-  10: { name: "adrenaline", description: "balls speed up", isBad: true },
-  11: { name: "anemia", description: "a narrower paddle", isBad: true },
+  10: { name: "sepsis", description: "every cyst bursts" },
+  11: { name: "necrosis", description: "bone and callus soften" },
+  12: { name: "adrenaline", description: "balls speed up", isBad: true },
+  13: { name: "anemia", description: "a narrower paddle", isBad: true },
 }
 export const LEECH = 5
 export const SCAB = 7
 export const SYRINGE = 8
 export const HEMORRHAGE = 3
 export const FEVER = 9
-export const ADRENALINE = 10
-export const ANEMIA = 11
+export const ADRENALINE = 12
+export const ANEMIA = 13
 
 /** As in game/powers.blood. web/tests/shared_numbers.test.ts checks that they agree. */
-export const POWER_DURATIONS_MS = [0, 0, 10000, 8000, 0, 14000, 18000, 12000, 9000, 6000, 9000, 12000]
+export const POWER_DURATIONS_MS = [0, 0, 10000, 8000, 0, 14000, 18000, 12000, 9000, 6000, 0, 0, 9000, 12000]
 
 export function createPowerList() {
   const list = document.getElementById("powers")!

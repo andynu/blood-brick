@@ -1,7 +1,7 @@
 // Tools for looking at one exact moment. Add ?debug to the address.
 //
 // Keys, while playing:
-//   1 to 9, 0, -   drop power 1 to 11 (see powers.ts) above the paddle
+//   1 to 9, 0, -, =, [   drop power 1 to 13 (see powers.ts) above the paddle
 //   l              the next level
 //   b              let the computer play, or stop it
 //
@@ -13,7 +13,7 @@
 //   bloodbrick.frameTimes()        how the last ten seconds ran
 import { BALL_CAPACITY, type Engine, SCENE_FIELDS, STEP_MS } from "./engine.ts"
 
-const KEYS_FOR_POWERS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-"]
+const KEYS_FOR_POWERS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "["]
 
 export type Clock = {
   frozen: boolean
@@ -69,7 +69,7 @@ export function createDebugTools(engine: Engine, clock: Clock) {
     if (event.key === "b") clock.autopilot = !clock.autopilot
   })
   const notice = document.getElementById("debug-notice")!
-  notice.textContent = "debug. 1 to 9, 0 and -: drop a power. l: next level. b: autopilot. scores don't count."
+  notice.textContent = "debug. 1 to 9, 0, -, = and [: drop a power. l: next level. b: autopilot. scores don't count."
   notice.hidden = false
 
   return {

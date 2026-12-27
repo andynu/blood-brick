@@ -69,7 +69,7 @@ test("powers have the same numbers and durations, and a picture each", () => {
     const picture = PICTURES[Number(number)]
     assert.ok(picture?.every(row => row.length === picture[0]!.length), `${name} has an uneven picture`)
   }
-  const durations = /POWER_DURATIONS_MS: \[u32; 12\] = \[([^\]]+)\]/.exec(powerRules)
+  const durations = /POWER_DURATIONS_MS: \[u32; \d+\] = \[([^\]]+)\]/.exec(powerRules)
   assert.deepEqual(powers.POWER_DURATIONS_MS, durations![1]!.split(",").map(Number))
 })
 

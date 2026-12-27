@@ -416,13 +416,63 @@ test "a pickup works when caught and not when missed" {
 }
 
 test "nothing bad falls on the first level, and in the long run everything else does" {
-    let game = Game.new(3)
-    let seen = [false; 12]
+    let game = game_with_one_brick()
+    place(mut game, 5, 4, CYST)
+    place(mut game, 5, 5, BONE)
+    let seen = [false; 14]
     for _ in 0..1000u32 { seen[choose_power(mut game).to_u64()] = true }
     for power in 1..=POWER_COUNT { assert seen[power] == !is_bad(power.to_u8()) }
     game.level = FIRST_BAD_LEVEL
     for _ in 0..1000u32 { seen[choose_power(mut game).to_u64()] = true }
     for power in 1..=POWER_COUNT { assert seen[power] }
+}
+
+test "sepsis and necrosis only fall when there is something for them to do" {
+    let game = game_with_one_brick()
+    assert !can_fall(game, SEPSIS) && !can_fall(game, NECROSIS)
+    place(mut game, 5, 5, CYST)
+    assert can_fall(game, SEPSIS) && !can_fall(game, NECROSIS)
+    for kind in [CALLUS, BONE, TUMOR] {
+        place(mut game, 5, 5, kind)
+        assert !can_fall(game, SEPSIS) && can_fall(game, NECROSIS)
+    }
+}
+
+test "sepsis breaks every cyst, and each bursts once" {
+    let game = game_with_one_brick()
+    for column in [2i32, 7i32] {
+        for across in -1i32..=1i32 { place(mut game, 5, column + across, 1) }
+        place(mut game, 5, column, CYST)
+    }
+    place(mut game, 9, 0, 1)
+    game.power_left_ms[CLOT.to_u64()] = 5000
+    start_power(mut game, SEPSIS)
+    assert game.has_power(CLOT)
+    let bursts: u32 = 0
+    for _ in 0..200u32 {
+        game.advance(0, 0, -1.0)
+        for i in 0..game.event_count {
+            match game.events[i] {
+                .Burst { .. } => { bursts += 1 }
+                _ => {}
+            }
+        }
+        game.forget_events()
+    }
+    assert bursts == 2
+    for column in 1..=8i32 { assert game.kind_at(5, column) == EMPTY }
+    assert game.kind_at(9, 0) == 1 && game.kind_at(0, 0) == 1
+}
+
+test "necrosis leaves everything one hit from breaking, and bone and tumors worth as much" {
+    for expected in [(CALLUS, 30u32), (BONE, 50u32), (TUMOR, 200u32), (1u8, 10u32)] {
+        let (kind, points) = expected
+        let game = game_with_one_brick()
+        place(mut game, 5, 5, kind)
+        start_power(mut game, NECROSIS)
+        hit_brick(mut game, 5, 5, STRAIGHT_UP)
+        assert game.kind_at(5, 5) == EMPTY && game.score == points
+    }
 }
 
 // ---- whole games ----

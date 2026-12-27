@@ -15,7 +15,7 @@ export const BALL_CAPACITY = 12
 export const PICKUP_CAPACITY = 6
 export const NEEDLE_CAPACITY = 12
 export const RING_CAPACITY = 5
-export const POWER_COUNT = 11
+export const POWER_COUNT = 13
 
 export type SceneField = { name: string; type: "number" | "point"; count: number }
 
@@ -134,7 +134,7 @@ export const MASS_ROWS = STAGE_ROWS * MASS_PER_CELL
 export const MASS_LENGTH = MASS_COLUMNS * MASS_ROWS
 
 export const STATUS_POWERS = 8
-export const STATUS_LENGTH = 20
+export const STATUS_LENGTH = 22
 export const NUMBERS_PER_EVENT = 3
 export const EVENT_CAPACITY = 128
 const BRICK_TEXELS_LENGTH = BRICK_COLUMNS * BRICK_ROWS * 4

@@ -23,17 +23,21 @@ pub const SCAB: u8 = 7
 pub const SYRINGE: u8 = 8
 /// Balls burn through bricks without turning back.
 pub const FEVER: u8 = 9
-/// Bad: speeds every ball up.
-pub const ADRENALINE: u8 = 10
+/// Breaks every cyst at once.
+pub const SEPSIS: u8 = 10
+/// Turns callus to flesh, and leaves bone and tumors one hit from breaking.
+pub const NECROSIS: u8 = 11
+/// Bad: speeds every ball up. The shader draws this and all after it as bad.
+pub const ADRENALINE: u8 = 12
 /// Bad: a narrower paddle.
-pub const ANEMIA: u8 = 11
-pub const POWER_COUNT: u64 = 11
+pub const ANEMIA: u8 = 13
+pub const POWER_COUNT: u64 = 13
 
 /// How long each power runs, by its number. The ones that happen at once have no time.
-pub const POWER_DURATIONS_MS: [u32; 12] = [0, 0, 10000, 8000, 0, 14000, 18000, 12000, 9000, 6000, 9000, 12000]
+pub const POWER_DURATIONS_MS: [u32; 14] = [0, 0, 10000, 8000, 0, 14000, 18000, 12000, 9000, 6000, 0, 0, 9000, 12000]
 
-/// How likely each power is, next to the others.
-const POWER_WEIGHTS: [u64; 12] = [0, 2, 5, 4, 8, 4, 6, 4, 5, 3, 4, 4]
+/// How likely each power is, next to the others. Sepsis is rare, because it can nearly empty a level.
+const POWER_WEIGHTS: [u64; 14] = [0, 2, 5, 4, 8, 4, 6, 4, 5, 3, 2, 3, 4, 4]
 /// Levels before this one have no bad powers.
 const FIRST_BAD_LEVEL: u32 = 2
 
@@ -65,15 +69,28 @@ pub fn Game.has_power(game: Game, power: u8) -> bool { game.power_left_ms[power.
 
 fn is_bad(power: u8) -> bool { power == ADRENALINE || power == ANEMIA }
 
+/// Whether a power would do anything now, and may fall on this level.
+fn can_fall(game: Game, power: u8) -> bool {
+    if is_bad(power) { return game.level >= FIRST_BAD_LEVEL }
+    if power != SEPSIS && power != NECROSIS { return true }
+    for index in 0..BRICK_COUNT {
+        if power == SEPSIS && game.bricks[index] == CYST { return true }
+        if power == NECROSIS && is_tough(game, index) { return true }
+    }
+    false
+}
+
+fn is_tough(game: Game, index: u64) -> bool { game.bricks[index] == CALLUS || game.hits_left[index] > 1 }
+
 fn choose_power(mut game: Game) -> u8 {
     let total: u64 = 0
     for power in 1..=POWER_COUNT {
-        if is_bad(power.to_u8()) && game.level < FIRST_BAD_LEVEL { continue }
+        if !can_fall(game, power.to_u8()) { continue }
         total += POWER_WEIGHTS[power]
     }
     let draw = random_below(mut game, total)
     for power in 1..=POWER_COUNT {
-        if is_bad(power.to_u8()) && game.level < FIRST_BAD_LEVEL { continue }
+        if !can_fall(game, power.to_u8()) { continue }
         if draw < POWER_WEIGHTS[power] { return power.to_u8() }
         draw -= POWER_WEIGHTS[power]
     }
@@ -99,18 +116,34 @@ fn drop_pickup(mut game: Game, power: u8, centre: Point) {
 
 fn start_power(mut game: Game, power: u8) {
     // Opposites end each other.
-    let opposite = match power {
-        2u8 => ADRENALINE
-        10u8 => CLOT
-        6u8 => ANEMIA
-        11u8 => SWELLING
-        _ => NO_POWER
-    }
+    let opposite = if power == CLOT { ADRENALINE }
+        else if power == ADRENALINE { CLOT }
+        else if power == SWELLING { ANEMIA }
+        else if power == ANEMIA { SWELLING }
+        else { NO_POWER }
     game.power_left_ms[opposite.to_u64()] = 0
     game.power_left_ms[power.to_u64()] = POWER_DURATIONS_MS[power.to_u64()]
     if power == MITOSIS { split_balls(mut game) }
     if power == TRANSFUSION { game.lives = std.num.min(game.lives + 1, MOST_LIVES) }
     emit(mut game, .PowerStarted { power: power.to_u32() })
+    if power == SEPSIS { break_cysts(mut game) }
+    if power == NECROSIS { soften_bricks(mut game) }
+}
+
+/// Their bursts follow, as when a ball breaks them.
+fn break_cysts(mut game: Game) {
+    for index in 0..BRICK_COUNT {
+        if game.bricks[index] == CYST { break_brick(mut game, index, Point { x: 0.0, y: -1.0 }) }
+    }
+}
+
+fn soften_bricks(mut game: Game) {
+    for index in 0..BRICK_COUNT {
+        if !is_tough(game, index) { continue }
+        if game.bricks[index] == CALLUS { game.bricks[index] = LAST_FLESH }
+        game.hits_left[index] = 1
+        emit(mut game, .BrickHit { index, is_callus: false })
+    }
 }
 
 fn split_balls(mut game: Game) {
@@ -133,7 +166,7 @@ fn split_balls(mut game: Game) {
 }
 
 fn end_powers(mut game: Game) {
-    game.power_left_ms = [0; 12]
+    game.power_left_ms = [0; 14]
     for pickup in mut game.pickups { pickup.power = NO_POWER }
     for needle in mut game.needles { needle.active = false }
 }

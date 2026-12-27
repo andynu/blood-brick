@@ -26,7 +26,7 @@ fn World.advance(mut world: World, held_buttons: u32, pressed_buttons: u32, poin
     })
 }
 
-pub const STATUS_LENGTH: u64 = 20
+pub const STATUS_LENGTH: u64 = 22
 /// Where the milliseconds left of each power start in the status. Power 0 is no power.
 pub const STATUS_POWERS: u64 = 8
 pub const NUMBERS_PER_EVENT: u64 = 3

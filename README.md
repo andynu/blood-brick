@@ -28,7 +28,7 @@ Breaking bricks in quick succession raises a multiplier, up to ×10. It ends whe
 |---|---|
 | Flesh | One hit. Six looks, worth 10 to 30 points |
 | Bone | Two hits. The first one cracks it |
-| Callus | Never breaks, and does not have to |
+| Callus | Never breaks, and does not have to, until necrosis turns it to flesh |
 | Cyst | Bursts all its neighbors, and sets off other cysts |
 | Tumor | Four hits. Grows new bricks around itself until it is gone |
 
@@ -36,7 +36,7 @@ There are twelve levels. After the last they start over, faster.
 
 ### Powers
 
-They fall out of broken bricks. Catch the pale ones, dodge the dark ones.
+They fall out of broken bricks. Catch the pale ones, dodge the dark ones. Sepsis and necrosis only fall when there is something for them to do.
 
 | Power | Does |
 |---|---|
@@ -49,6 +49,8 @@ They fall out of broken bricks. Catch the pale ones, dodge the dark ones.
 | Scab | A crust under the paddle that nothing gets past |
 | Syringe | Shoots needles |
 | Fever | Balls burn straight through |
+| Sepsis | Breaks every cyst at once |
+| Necrosis | Turns callus to flesh, and leaves bone and tumors one hit from breaking |
 | Adrenaline | Bad: speeds the balls up |
 | Anemia | Bad: a narrower paddle |
 

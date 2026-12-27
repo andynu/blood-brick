@@ -33,7 +33,7 @@ pub struct Scene {
     /// Needles that are not there have a negative y.
     pub needle_tip: [Point; 12],
     /// How much of each power's time is left, from 1 to 0, by its number.
-    pub power_share: [f32; 12],
+    pub power_share: [f32; 14],
     pub ring_centre: [Point; 5],
     pub ring_radius: [f32; 5],
     pub ring_brightness: [f32; 5],
