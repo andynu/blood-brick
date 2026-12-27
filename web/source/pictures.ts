@@ -3,7 +3,7 @@
 //
 // # is ink, g is a paler ink, and . is whatever lies behind.
 
-/** By the powers' numbers in game/powers.blood. The cross, burst, heart, leech and hourglass are from blood-tris. */
+/** By the powers' numbers in game/powers.blood. The cross, burst, leech and hourglass are from blood-tris. */
 export const PICTURES: Record<number, string[]> = {
   // transfusion
   1: ["..###..", "..###..", "#######", "#######", "#######", "..###..", "..###.."],
@@ -123,8 +123,20 @@ export const PICTURES: Record<number, string[]> = {
     ".gg..g..gg.",
     "....g..g...",
   ],
-  // adrenaline
-  12: [".##.##.", "#######", "#######", "#######", ".#####.", "..###..", "...#..."],
+  // adrenaline: a kidney, because it is made just above one
+  12: [
+    "..#####....",
+    ".########..",
+    "##########.",
+    "#########..",
+    "#######....",
+    "######ggg..",
+    "#######.gg.",
+    "########.g.",
+    "########.g.",
+    ".######..g.",
+    "..####...g.",
+  ],
   // anemia
   13: [
     "ggggggggg",
