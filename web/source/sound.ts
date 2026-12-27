@@ -1,5 +1,5 @@
 // Short, dry, quiet sounds, all synthesized. The recipes follow the drum
-// voices in site/BeatSound.blood: a sine that drops in pitch, and bursts of
+// voices in site/BeatSound.blood in https://github.com/anomalyco/blood: a sine that drops in pitch, and bursts of
 // filtered noise. The bass notes are D minor.
 import type { GameEvent } from "./engine.ts"
 import { POWERS } from "./powers.ts"

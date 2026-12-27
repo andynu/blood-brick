@@ -4,15 +4,18 @@ A brick breaker where the bricks are jelly, the ball is alive, and everything yo
 
 **Play it: https://andynu.com/bloodbrick/**
 
+![A heart of red bricks above a red paddle, with a white ball and drops of blood in the air](docs/screenshot.png)
+
 The rules and the physics are written in [Blood](https://github.com/anomalyco/blood) and compiled to WebAssembly. A thin layer of TypeScript handles input and sound, and WebGL2 prints everything as ink dots. It grew out of [blood-tris](https://github.com/andynu/blood-tris).
 
 ## Playing
 
 | Input | Does |
 |---|---|
-| Mouse, or ← → | Move the paddle |
-| Click, or space | Let go of the ball. Hold to shoot, if you have the syringe |
-| p, r, m | Pause, restart, sound |
+| Mouse, or ← → or a d | Move the paddle |
+| Click, or space or ↑ | Let go of the ball. Hold to shoot, if you have the syringe |
+| Enter | Start, or play again |
+| p or Esc, r, m | Pause, restart, sound |
 | Touch | Drag anywhere to move, tap to let go |
 
 **Aiming:** while a ball sits on the paddle, a line of drops swings from side to side. Let go when it points where you want. After that, where the ball lands on the paddle decides where it goes: the middle sends it straight up, the ends send it off to the side.
@@ -71,11 +74,11 @@ So far this has only been built on a Mac. The game itself needs a browser with W
 ```sh
 npm run build
 npm run serve     # http://127.0.0.1:4174
-npm test          # the Blood tests, and that both languages agree on shared numbers
+npm test          # builds, then runs the Blood tests and checks that both languages agree
 npm run check     # type checks (needs deno), Blood check and lint
 ```
 
-`dist/` is then a folder of static files that any web server can host.
+`dist/` is then a folder of static files that any web server can host. Opening `index.html` straight from the disk does not work.
 
 Add `?level=5` to the address to start there, `?seed=5` to repeat a game's luck, or `?debug` for keys that drop each power, skip levels and let the computer play. `web/source/debug.ts` has the full list.
 

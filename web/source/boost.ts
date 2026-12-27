@@ -19,7 +19,7 @@ const HIGHEST_FLAMES = 36
 const DYING_SHARE = 0.25
 const COLDEST_DOT = 0.06
 
-/** From cool to hot: the red ramp of the site's drum pads. */
+/** From cool to hot: the red ramp of the drum pads on blood-lang.org. */
 const FLAME_COLORS = ["#a31429", "#e0213c", "#f54860", "#ff9aa8", "#faf1ec"]
 
 /** 0 with no boost, 1 at the hottest. The first steps count for the most. */
