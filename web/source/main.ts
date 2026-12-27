@@ -85,7 +85,7 @@ function runGame(engine: Engine, canvas: HTMLCanvasElement) {
     if (command === "mute") return toggleMuted()
     sound.wake()
     // Keys pressed as the game ends must not throw away a score that has no name yet.
-    if (scoreboard.isNaming()) return
+    if (scoreboard.isNaming()) return scoreboard.returnToField()
     if (command === "start") {
       const { phase } = engine.status()
       if (waitingToStart) begin()

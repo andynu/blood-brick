@@ -52,6 +52,7 @@ export function createScoreboard() {
   nameField.maxLength = LONGEST_NAME
   let latest: Entry | undefined
   let entryTimer: ReturnType<typeof setTimeout> | undefined
+  let canType = false
 
   function show() {
     const rows = Array.from({ length: SLOT_COUNT }, (_, i) => {
@@ -90,10 +91,20 @@ export function createScoreboard() {
   nameField.addEventListener("keydown", event => {
     if (event.key === "Escape") finishNaming()
   })
+  /** Without the focus, the field would leave a player with keys and clicks that do nothing. */
+  function returnToField() {
+    if (!form.hidden && canType) nameField.focus()
+  }
+  // Not on pointerdown, because the browser takes the focus away after that.
+  addEventListener("click", event => {
+    if (event.target instanceof Element && event.target.closest("button, a, input, label")) return
+    returnToField()
+  })
   form.hidden = true
   show()
 
   return {
+    returnToField,
     /** True while a new score waits for its name. */
     isNaming: () => !form.hidden,
     /** Give a finished game its place, if it earned one. It is saved at once, and named after. */
@@ -106,7 +117,11 @@ export function createScoreboard() {
       save(SCORES_KEY, JSON.stringify(entries))
       nameField.value = readName()
       form.hidden = false
-      entryTimer = setTimeout(() => nameField.select(), NAME_ENTRY_DELAY_MS)
+      canType = false
+      entryTimer = setTimeout(() => {
+        canType = true
+        nameField.select()
+      }, NAME_ENTRY_DELAY_MS)
       show()
     },
     /** Forget which score was the latest, for a new game. */
