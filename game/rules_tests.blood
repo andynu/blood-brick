@@ -202,7 +202,81 @@ test "a tumor grows into gaps beside it until it is gone" {
     assert game.bricks_left() == left
 }
 
+test "a paused game stands still" {
+    let game = game_with_one_brick()
+    fly(mut game, 10.0, 10.0, STRAIGHT_UP)
+    game.toggle_pause()
+    wait_ms(mut game, 1000)
+    assert game.phase == .Paused && game.balls[0].centre.y == 10.0
+    game.toggle_pause()
+    wait_ms(mut game, 100)
+    assert game.phase == .Playing && game.balls[0].centre.y < 10.0
+}
+
+test "a finished game cannot be paused or brought back" {
+    let game = game_with_one_brick()
+    game.lives = 1
+    fly(mut game, 1.0, 21.0, STRAIGHT_DOWN)
+    wait_ms(mut game, 1000)
+    assert game.phase == .Over && game.lives == 0
+    game.toggle_pause()
+    assert game.phase == .Over
+}
+
 // ---- points ----
+
+// Written out, so that a slip in the rules cannot also change what is expected.
+test "each kind of brick earns its points" {
+    for expected in [
+        (1u8, 10u32), (2u8, 10u32), (3u8, 20u32), (4u8, 20u32), (5u8, 30u32), (6u8, 30u32),
+        (BONE, 50u32), (CYST, 40u32), (TUMOR, 200u32), (INFECTED, 0u32),
+    ] {
+        let (kind, points) = expected
+        let game = game_with_one_brick()
+        place(mut game, 5, 5, kind)
+        for _ in 0..game.hits_left[brick_index(5, 5)] { hit_brick(mut game, 5, 5, STRAIGHT_UP) }
+        assert game.kind_at(5, 5) == EMPTY && game.score == points
+    }
+}
+
+test "finishing a level earns more on later levels" {
+    let game = game_with_one_brick()
+    game.level = 3
+    game.bricks = [EMPTY; 120]
+    game.advance(0, 0, -1.0)
+    assert game.level_wait_ms > 0 && game.score == 750
+}
+
+test "the multiplier and the score stop at their limits" {
+    let game = game_with_one_brick()
+    for _ in 0..100u32 {
+        place(mut game, 5, 5, 1)
+        hit_brick(mut game, 5, 5, STRAIGHT_UP)
+    }
+    assert game.boost_factor == 10
+    game.score = HIGHEST_SCORE - 1
+    place(mut game, 5, 5, 1)
+    hit_brick(mut game, 5, 5, STRAIGHT_UP)
+    assert game.score == HIGHEST_SCORE
+}
+
+test "what a tumor grows raises no multiplier and drops nothing" {
+    let game = game_with_one_brick()
+    for _ in 0..100u32 {
+        place(mut game, 5, 5, INFECTED)
+        hit_brick(mut game, 5, 5, STRAIGHT_UP)
+    }
+    assert game.boost_factor == 1
+    for pickup in game.pickups { assert pickup.power == NO_POWER }
+}
+
+test "every broken brick speeds the ball up" {
+    let game = game_with_one_brick()
+    let usual = game.ball_speed()
+    place(mut game, 5, 5, 1)
+    hit_brick(mut game, 5, 5, STRAIGHT_UP)
+    assert game.ball_speed() > usual
+}
 
 test "quick breaks raise the multiplier, and a pause ends it" {
     let game = game_with_one_brick()
@@ -308,6 +382,26 @@ test "a syringe shoots needles that break bricks" {
     fly(mut game, 15.0, 15.0, STRAIGHT_UP)
     for _ in 0..200u32 { game.advance(BUTTON_ACTION, 0, 10.0) }
     assert game.kind_at(5, 4) == EMPTY
+}
+
+test "powers fall out of bricks, sooner or later" {
+    for seed in 1..=20u64 {
+        let game = Game.new(seed)
+        game.forget_events()
+        // The chance grows with every brick, until it is certain.
+        for _ in 0..54u32 {
+            place(mut game, 5, 5, 1)
+            hit_brick(mut game, 5, 5, STRAIGHT_UP)
+            game.forget_events()
+        }
+        assert game.pickups[0].power != NO_POWER
+    }
+}
+
+test "there is a limit to how many lives a transfusion can give" {
+    let game = game_with_one_brick()
+    for _ in 0..10u32 { start_power(mut game, TRANSFUSION) }
+    assert game.lives == 6
 }
 
 test "a pickup works when caught and not when missed" {
