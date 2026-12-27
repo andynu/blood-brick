@@ -8,6 +8,7 @@
   <!-- Added to a Home Screen, the game opens without the browser around it. -->
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="theme-color" content="#0a0a0a">
@@ -58,6 +59,7 @@
 
     <p id="hint" hidden><span class="for-keys">click or press space</span><span class="for-touch">tap</span> to let go.</p>
     <div id="stamps" role="status"></div>
+    <p id="news" role="status"></p>
 
     <div class="message" id="ready-message" hidden>
       <p>break every brick. don't drop the ball.</p>
@@ -86,7 +88,8 @@
     </footer>
   </main>
 
-  <!-- These roughen the red behind a stamp, never the letters. Each seed wears differently. -->
+  <!-- These roughen the red behind a stamp, never the letters. Each seed wears differently.
+       Adapted, like the stamps in style.css, from https://github.com/anomalyco/blood (MIT). -->
   <svg width="0" height="0" aria-hidden="true">
     <filter id="stamp-ink-0" x="-12%" y="-25%" width="124%" height="150%" color-interpolation-filters="sRGB">
       <feTurbulence type="fractalNoise" baseFrequency="0.055 0.085" numOctaves="2" seed="7" result="noise"/>

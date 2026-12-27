@@ -129,6 +129,9 @@ function runGame(engine: Engine, canvas: HTMLCanvasElement) {
     const events = waitingToStart ? [] : engine.takeEvents()
     sound.play(events)
     stamps.show(events)
+    for (const event of events) {
+      if (event.type === "lifeLost") panels.announceLives(event.lives)
+    }
     if (events.some(event => event.type === "gameEnded")) {
       endedAt = performance.now()
       if (!isPractice) scoreboard.enter(status.score, status.level)

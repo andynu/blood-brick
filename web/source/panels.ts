@@ -35,12 +35,14 @@ export function createPanels({ onSoundButton, onPauseButton }: { onSoundButton: 
   const name = findElement("level-name")
   const hint = findElement("hint")
   const finalScore = findElement("final-score")
+  const news = findElement("news")
   const messages: Record<Message, HTMLElement> = {
     ready: findElement("ready-message"),
     paused: findElement("paused-message"),
     over: findElement("over-message"),
   }
   let shownLives = -1
+  let shownMessage: Message | undefined
 
   /** Writing only changed text keeps the page still for screen readers. */
   function write(element: HTMLElement, text: string) {
@@ -69,7 +71,14 @@ export function createPanels({ onSoundButton, onPauseButton }: { onSoundButton: 
     showMuted(muted: boolean) {
       write(soundButton, muted ? "sound off" : "sound on")
     },
+    /** Told to screen readers. A stamp already says when the last life starts. */
+    announceLives(count: number) {
+      if (count > 1) news.textContent = `${count} lives left`
+    },
     showMessage(shown: Message | undefined) {
+      if (shown === shownMessage) return
+      shownMessage = shown
+      news.textContent = shown === "paused" ? "paused" : shown === "over" ? `bled out. ${finalScore.textContent} points.` : ""
       stage.dataset.message = shown ?? "none"
       for (const [message, element] of Object.entries(messages)) element.hidden = message !== shown
     },

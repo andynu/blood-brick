@@ -85,6 +85,9 @@ body {
 /* Words have to be read over the board while it waits. */
 #stage[data-message="ready"] #board, #stage[data-message="paused"] #board { opacity: .3; }
 
+/* Only for screen readers. The board shows all of it. */
+#news { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+
 .title, .panel, .message { position: absolute; margin: 0; }
 
 .title, h2 {
@@ -94,7 +97,7 @@ body {
   letter-spacing: .04em;
   margin: 0;
 }
-.title { left: calc(.8 * var(--cell)); top: calc(.5 * var(--cell)); color: var(--red); }
+.title { left: calc(.8 * var(--cell)); top: calc(.5 * var(--cell)); color: var(--bright-red); }
 
 .settings { position: absolute; right: calc(.8 * var(--cell)); top: calc(.55 * var(--cell)); display: flex; gap: 2ch; }
 .corner-button {
