@@ -82,3 +82,7 @@ The effects can read the game but never change it, and a test holds them to that
 ## Credits
 
 The look follows [blood-lang.org](https://blood-lang.org). The fluid solver, both lighting models, the stamps and the paper grain are adapted from [anomalyco/blood](https://github.com/anomalyco/blood) (MIT, © 2026 Anomaly); see `THIRD-PARTY-LICENSE-blood.txt`. The fonts are OpenMono, under the SIL Open Font License in `web/fonts/OpenMono-OFL.txt`. This is a fan project, not affiliated with either.
+
+## License
+
+MIT, see `LICENSE`. The parts adapted from Blood and the fonts keep their own licenses, listed under Credits.
