@@ -18,6 +18,11 @@ const contentTypes: Record<string, string> = {
   ".txt": "text/plain; charset=utf-8",
 }
 
+if (!existsSync(join(root, "index.html"))) {
+  console.error("There is nothing to serve yet. Run `npm run build` first.")
+  process.exit(1)
+}
+
 /** The path a request asks for, or undefined if its address makes no sense. */
 function readPath(address: string): string | undefined {
   try {

@@ -1,6 +1,7 @@
 // Builds the whole game into dist/, using only Node, Blood and the linker that comes with Rust.
 import { spawnSync } from "node:child_process"
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
+import { createHash } from "node:crypto"
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { stripTypeScriptTypes } from "node:module"
 import { homedir } from "node:os"
 import { basename, join } from "node:path"
@@ -54,7 +55,27 @@ function buildPage() {
   cpSync(join(project, "THIRD-PARTY-LICENSE-blood.txt"), join(output, "THIRD-PARTY-LICENSE-blood.txt"))
 }
 
+/**
+ * Adds a version to the address of every script, the styles and the game. Browsers
+ * may keep files for a while, and a new script must never meet an old game.
+ */
+function stampVersion() {
+  const scripts = readdirSync(output).filter(name => name.endsWith(".js")).sort()
+  const hash = createHash("sha256")
+  for (const name of [...scripts, "style.css", "index.html", "bloodbrick.wasm"]) hash.update(readFileSync(join(output, name)))
+  const version = hash.digest("hex").slice(0, 10)
+
+  function stamp(name: string, address: RegExp) {
+    const text = readFileSync(join(output, name), "utf8")
+    writeFileSync(join(output, name), text.replaceAll(address, `$1?v=${version}"`))
+  }
+  for (const name of scripts) stamp(name, /("(?:\.\/[\w-]+\.js|bloodbrick\.wasm))"/g)
+  stamp("index.html", /("(?:main\.js|style\.css))"/g)
+}
+
+rmSync(output, { recursive: true, force: true })
 mkdirSync(output, { recursive: true })
 buildGame()
 buildPage()
+stampVersion()
 console.log(`built ${output}`)

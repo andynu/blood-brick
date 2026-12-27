@@ -1,6 +1,10 @@
 {
   "name": "blood-brick",
   "version": "0.1.0",
+  "description": "A brick breaker that bleeds, written in Blood and TypeScript",
+  "homepage": "https://andynu.com/bloodbrick/",
+  "repository": "github:andynu/blood-brick",
+  "author": "andynu",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -9,6 +13,6 @@
     "build": "node tools/build.ts",
     "serve": "node tools/serve.ts",
     "check": "deno check web/source web/tests tools && cd game && PATH=\"$HOME/.blood/bin:$PATH\" && blood check && blood lint",
-    "test": "cd game && PATH=\"$HOME/.blood/bin:$PATH\" blood test && cd .. && node --test \"web/tests/*.test.ts\""
+    "test": "npm run build && cd game && PATH=\"$HOME/.blood/bin:$PATH\" blood test && cd .. && node --test \"web/tests/*.test.ts\""
   }
 }
