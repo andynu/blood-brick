@@ -1,0 +1,111 @@
+/// What the renderer needs to know, in plain numbers.
+///
+/// Distances are in cells from the board's top left corner. TypeScript reads
+/// `Scene` as a flat array of floats: `web/source/engine.ts` lists the same
+/// fields in the same order.
+namespace bloodbrick
+
+pub const BYTES_PER_TEXEL: u64 = 4
+
+@repr(C)
+pub struct Scene {
+    pub goo_seconds: f32,
+    pub board_dip: f32,
+    /// Balls that are not there have a radius of 0.
+    pub ball_centre: [Point; 12],
+    pub ball_radius: [f32; 12],
+    pub ball_axis: [Point; 12],
+    pub ball_stretch: [f32; 12],
+    pub paddle_x: f32,
+    pub paddle_half_width: f32,
+    pub paddle_lean: f32,
+    pub paddle_dent: f32,
+    pub paddle_dent_x: f32,
+    pub paddle_visible: f32,
+    /// Where a held ball would go. No length when none is held.
+    pub aim_start: Point,
+    pub aim_heading: Point,
+    pub pickup_centre: [Point; 6],
+    pub pickup_power: [f32; 6],
+    /// Needles that are not there have a negative y.
+    pub needle_tip: [Point; 12],
+    /// How much of each power's time is left, from 1 to 0, by its number.
+    pub power_share: [f32; 12],
+    pub ring_centre: [Point; 5],
+    pub ring_radius: [f32; 5],
+    pub ring_brightness: [f32; 5],
+    /// The white starburst of a finished level.
+    pub star_centre: Point,
+    pub star_brightness: f32,
+    /// How many cells deep in blood the board is, after the game ends.
+    pub flood_level: f32,
+}
+
+fn draw_balls(game: Game, goo: Goo, mut scene: Scene) {
+    let is_between_levels = game.level_wait_ms > 0
+    scene.aim_start = Point.default()
+    scene.aim_heading = Point.default()
+    for i in 0..BALL_CAPACITY {
+        let ball = game.balls[i]
+        scene.ball_centre[i] = ball.centre
+        scene.ball_radius[i] = if ball.active && !is_between_levels { BALL_RADIUS } else { 0.0 }
+        scene.ball_axis[i] = goo.squashes[i].axis
+        scene.ball_stretch[i] = goo.squashes[i].stretch.position
+        if ball.active && ball.held && !is_between_levels && game.phase != .Over {
+            scene.aim_start = ball.centre
+            scene.aim_heading = upward(game.aim_angle())
+        }
+    }
+}
+
+fn draw_paddle(game: Game, goo: Goo, mut scene: Scene) {
+    scene.paddle_x = game.paddle_x
+    scene.paddle_half_width = game.paddle_half_width
+    scene.paddle_lean = goo.lean.position
+    scene.paddle_dent = goo.dent.position
+    scene.paddle_dent_x = game.paddle_x + goo.dent_offset
+    // It bursts with the last ball, and is back for the next.
+    scene.paddle_visible = if game.phase == .Over || game.serve_wait_ms > 0 { 0.0 } else { 1.0 }
+}
+
+/// A brick that swells much more than this hides the ones around it.
+const LARGEST_SWELL: f32 = 0.22
+
+/// One texel for each brick. Red holds its kind, green how bloody it is, blue its
+/// size, where 128 is as it should be, and alpha how many more hits it takes.
+fn draw_bricks(game: Game, goo: Goo, mut brick_texels: [u8]) {
+    for i in 0..BRICK_COUNT {
+        let texel = i * BYTES_PER_TEXEL
+        brick_texels[texel] = game.bricks[i]
+        brick_texels[texel + 1] = (goo.wetness[i] * 255.0).to_u8()
+        brick_texels[texel + 2] = ((std.f32.min(goo.swells[i].position, LARGEST_SWELL) + 1.0) * 128.0).to_u8()
+        brick_texels[texel + 3] = game.hits_left[i]
+    }
+}
+
+pub fn draw_scene(game: Game, goo: Goo, mut scene: Scene, mut brick_texels: [u8]) {
+    scene.goo_seconds = goo.age_ms * 0.001
+    scene.board_dip = goo.dip.position
+    draw_balls(game, goo, mut scene)
+    draw_paddle(game, goo, mut scene)
+    for i in 0..PICKUP_CAPACITY {
+        scene.pickup_centre[i] = game.pickups[i].centre
+        scene.pickup_power[i] = game.pickups[i].power.to_f32()
+    }
+    for i in 0..NEEDLE_CAPACITY {
+        scene.needle_tip[i] = if game.needles[i].active { game.needles[i].tip } else { Point { x: 0.0, y: -9.0 } }
+    }
+    for power in 1..=POWER_COUNT {
+        let duration = std.num.max(POWER_DURATIONS_MS[power], 1)
+        scene.power_share[power] = game.power_left_ms[power].to_f32() / duration.to_f32()
+    }
+    for i in 0..RING_CAPACITY {
+        scene.ring_centre[i] = goo.rings[i].centre
+        scene.ring_radius[i] = goo.rings[i].radius()
+        scene.ring_brightness[i] = goo.rings[i].brightness()
+    }
+    scene.star_centre = goo.star.centre
+    scene.star_brightness = goo.star_brightness()
+    scene.flood_level = goo.flood_level()
+    draw_bricks(game, goo, mut brick_texels)
+}

@@ -1,0 +1,195 @@
+/// Powers fall out of broken bricks. Catch one with the paddle to start it.
+///
+/// Most run for a while. Catching the same one again starts its time over, and
+/// never adds to it. Losing the last ball, or finishing a level, ends them all.
+namespace bloodbrick
+
+pub const NO_POWER: u8 = 0
+/// One more life.
+pub const TRANSFUSION: u8 = 1
+/// Slows every ball.
+pub const CLOT: u8 = 2
+/// Every brick a ball hits bursts its neighbors.
+pub const HEMORRHAGE: u8 = 3
+/// Every ball splits in three.
+pub const MITOSIS: u8 = 4
+/// Balls stick to the paddle, ready to aim.
+pub const LEECH: u8 = 5
+/// A wider paddle.
+pub const SWELLING: u8 = 6
+/// A crust under the paddle that no ball gets past.
+pub const SCAB: u8 = 7
+/// The paddle shoots needles.
+pub const SYRINGE: u8 = 8
+/// Balls burn through bricks without turning back.
+pub const FEVER: u8 = 9
+/// Bad: speeds every ball up.
+pub const ADRENALINE: u8 = 10
+/// Bad: a narrower paddle.
+pub const ANEMIA: u8 = 11
+pub const POWER_COUNT: u64 = 11
+
+/// How long each power runs, by its number. The ones that happen at once have no time.
+pub const POWER_DURATIONS_MS: [u32; 12] = [0, 0, 10000, 8000, 0, 14000, 18000, 12000, 9000, 6000, 9000, 12000]
+
+/// How likely each power is, next to the others.
+const POWER_WEIGHTS: [u64; 12] = [0, 2, 5, 4, 8, 4, 6, 4, 5, 3, 4, 4]
+/// Levels before this one have no bad powers.
+const FIRST_BAD_LEVEL: u32 = 2
+
+/// Out of a thousand. The chance grows with every brick that drops nothing, so luck evens out.
+const DROP_CHANCE: u64 = 50
+const DROP_CHANCE_GROWTH: u64 = 18
+
+pub const PICKUP_CAPACITY: u64 = 6
+const PICKUP_FALL_SPEED: f32 = 4.6
+pub const PICKUP_HALF_SIZE: f32 = 0.6
+
+pub const NEEDLE_CAPACITY: u64 = 12
+const NEEDLE_SPEED: f32 = 25.0
+const NEEDLE_INTERVAL_MS: u32 = 240
+
+/// How far apart the three new balls head, in radians.
+const MITOSIS_SPREAD: f32 = 0.38
+
+/// A power on its way down. It is not there if `power` is `NO_POWER`.
+@repr(C)
+@derive(Copy)
+pub struct Pickup { pub power: u8, pub centre: Point }
+
+@repr(C)
+@derive(Copy)
+pub struct Needle { pub active: bool, pub tip: Point }
+
+pub fn Game.has_power(game: Game, power: u8) -> bool { game.power_left_ms[power.to_u64()] > 0 }
+
+fn is_bad(power: u8) -> bool { power == ADRENALINE || power == ANEMIA }
+
+fn choose_power(mut game: Game) -> u8 {
+    let total: u64 = 0
+    for power in 1..=POWER_COUNT {
+        if is_bad(power.to_u8()) && game.level < FIRST_BAD_LEVEL { continue }
+        total += POWER_WEIGHTS[power]
+    }
+    let draw = random_below(mut game, total)
+    for power in 1..=POWER_COUNT {
+        if is_bad(power.to_u8()) && game.level < FIRST_BAD_LEVEL { continue }
+        if draw < POWER_WEIGHTS[power] { return power.to_u8() }
+        draw -= POWER_WEIGHTS[power]
+    }
+    CLOT
+}
+
+fn maybe_drop_pickup(mut game: Game, centre: Point) {
+    let chance = DROP_CHANCE + game.bricks_since_drop.to_u64() * DROP_CHANCE_GROWTH
+    game.bricks_since_drop += 1
+    if random_below(mut game, 1000) >= chance { return }
+    drop_pickup(mut game, choose_power(mut game), centre)
+}
+
+fn drop_pickup(mut game: Game, power: u8, centre: Point) {
+    for slot in 0..PICKUP_CAPACITY {
+        if game.pickups[slot].power != NO_POWER { continue }
+        game.pickups[slot] = Pickup { power, centre }
+        game.bricks_since_drop = 0
+        emit(mut game, .PickupDropped { power: power.to_u32() })
+        return
+    }
+}
+
+fn start_power(mut game: Game, power: u8) {
+    // Opposites end each other.
+    let opposite = match power {
+        2u8 => ADRENALINE
+        10u8 => CLOT
+        6u8 => ANEMIA
+        11u8 => SWELLING
+        _ => NO_POWER
+    }
+    game.power_left_ms[opposite.to_u64()] = 0
+    game.power_left_ms[power.to_u64()] = POWER_DURATIONS_MS[power.to_u64()]
+    if power == MITOSIS { split_balls(mut game) }
+    if power == TRANSFUSION { game.lives = std.num.min(game.lives + 1, MOST_LIVES) }
+    emit(mut game, .PowerStarted { power: power.to_u32() })
+}
+
+fn split_balls(mut game: Game) {
+    // Only the balls that were there before split.
+    let originals = game.balls
+    for original in originals {
+        if !original.active { continue }
+        for side in [-1.0f32, 1.0f32] {
+            for slot in 0..BALL_CAPACITY {
+                if game.balls[slot].active { continue }
+                game.balls[slot] = Ball {
+                    heading: steepen(turn(original.heading, side * MITOSIS_SPREAD)),
+                    held_offset: original.held_offset + side * 0.5,
+                    ..original
+                }
+                break
+            }
+        }
+    }
+}
+
+fn end_powers(mut game: Game) {
+    game.power_left_ms = [0; 12]
+    for pickup in mut game.pickups { pickup.power = NO_POWER }
+    for needle in mut game.needles { needle.active = false }
+}
+
+fn run_powers(mut game: Game) {
+    for left_ms in mut game.power_left_ms { left_ms -= std.num.min(left_ms, STEP_MS) }
+}
+
+fn move_pickups(mut game: Game) {
+    for slot in 0..PICKUP_CAPACITY {
+        let pickup = game.pickups[slot]
+        if pickup.power == NO_POWER { continue }
+        pickup.centre.y += PICKUP_FALL_SPEED * STEP_SECONDS
+        let reaches_paddle = pickup.centre.y + PICKUP_HALF_SIZE > PADDLE_TOP
+            && pickup.centre.y - PICKUP_HALF_SIZE < PADDLE_TOP + PADDLE_HEIGHT
+        let is_over_paddle = std.f32.abs(pickup.centre.x - game.paddle_x) < game.paddle_half_width + PICKUP_HALF_SIZE
+        let caught = reaches_paddle && is_over_paddle
+        if caught || pickup.centre.y > BOARD_HEIGHT + 1.0 {
+            game.pickups[slot].power = NO_POWER
+            if caught { start_power(mut game, pickup.power) }
+        } else {
+            game.pickups[slot] = pickup
+        }
+    }
+}
+
+fn fire_needles(mut game: Game, held_buttons: u32) {
+    game.needle_wait_ms -= std.num.min(game.needle_wait_ms, STEP_MS)
+    if !game.has_power(SYRINGE) || held_buttons & BUTTON_ACTION == 0 || game.needle_wait_ms > 0 { return }
+    game.needle_wait_ms = NEEDLE_INTERVAL_MS
+    for side in [-1.0f32, 1.0f32] {
+        for slot in 0..NEEDLE_CAPACITY {
+            if game.needles[slot].active { continue }
+            let x = game.paddle_x + side * (game.paddle_half_width - 0.35)
+            game.needles[slot] = Needle { active: true, tip: Point { x, y: PADDLE_TOP - 0.4 } }
+            break
+        }
+    }
+    emit(mut game, .NeedleFired)
+}
+
+fn move_needles(mut game: Game) {
+    for slot in 0..NEEDLE_CAPACITY {
+        if !game.needles[slot].active { continue }
+        let tip = game.needles[slot].tip
+        tip.y -= NEEDLE_SPEED * STEP_SECONDS
+        game.needles[slot].tip = tip
+        if tip.y < 0.0 {
+            game.needles[slot].active = false
+            continue
+        }
+        if tip.y < BRICKS_TOP { continue }
+        let row = ((tip.y - BRICKS_TOP) / BRICK_HEIGHT).to_i32()
+        let column = (tip.x / BRICK_WIDTH).to_i32()
+        if game.kind_at(row, column) == EMPTY { continue }
+        game.needles[slot].active = false
+        hit_brick(mut game, row, column, Point { x: 0.0, y: -1.0 })
+    }
+}

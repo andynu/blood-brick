@@ -1,0 +1,387 @@
+namespace bloodbrick
+
+// ---- helpers ----
+
+fn is_close(first: f32, second: f32, tolerance: f32) -> bool { std.f32.abs(first - second) <= tolerance }
+
+/// A game with no bricks but one, far from the action, so the level does not end.
+fn game_with_one_brick() -> Game {
+    let game = Game.new(1)
+    game.bricks = [EMPTY; 120]
+    place(mut game, 0, 0, 1)
+    game.forget_events()
+    game
+}
+
+fn place(mut game: Game, row: i32, column: i32, kind: u8) {
+    let index = brick_index(row, column)
+    game.bricks[index] = kind
+    game.hits_left[index] = if kind == BONE { BONE_HITS } else if kind == TUMOR { TUMOR_HITS } else { 1 }
+}
+
+fn fly(mut game: Game, x: f32, y: f32, heading: Point) {
+    game.balls[0].held = false
+    game.balls[0].active = true
+    game.balls[0].centre = Point { x, y }
+    game.balls[0].heading = heading
+}
+
+fn wait_ms(mut game: Game, duration_ms: u32) {
+    for _ in 0..(duration_ms / STEP_MS) { game.advance(0, 0, -1.0) }
+}
+
+fn count_balls(game: Game) -> u32 {
+    let count: u32 = 0
+    for ball in game.balls {
+        if ball.active { count += 1 }
+    }
+    count
+}
+
+const STRAIGHT_UP: Point = Point { x: 0.0, y: -1.0 }
+const STRAIGHT_DOWN: Point = Point { x: 0.0, y: 1.0 }
+
+// ---- levels ----
+
+test "every level is ten rows of ten known symbols" {
+    for level in 1..=LEVEL_COUNT {
+        for row in level_picture(level) {
+            assert row.len() == 10
+            for column in 0..10u64 {
+                assert row.byte(column) == '.' || kind_for_symbol(row.byte(column)) != EMPTY
+            }
+        }
+    }
+}
+
+test "no brick is walled in by callus" {
+    for level in 1..=LEVEL_COUNT {
+        let game = Game.new(1)
+        start_level(mut game, level)
+        // Spread upward from below the bricks, through everything but callus.
+        let reached = [false; 120]
+        for column in 0..BRICK_COLUMNS { reached[brick_index(BRICK_ROWS - 1, column)] = true }
+        for _ in 0..BRICK_COUNT {
+            for row in 0..BRICK_ROWS {
+                for column in 0..BRICK_COLUMNS {
+                    if game.kind_at(row, column) == CALLUS { continue }
+                    for step in [(0i32, 1i32), (0i32, -1i32), (1i32, 0i32), (-1i32, 0i32)] {
+                        let (down, across) = step
+                        if is_inside(row + down, column + across) && reached[brick_index(row + down, column + across)] {
+                            reached[brick_index(row, column)] = true
+                        }
+                    }
+                }
+            }
+        }
+        for index in 0..BRICK_COUNT { assert reached[index] || game.bricks[index] == CALLUS }
+    }
+}
+
+test "breaking the last brick leads to the next level, with the ball back on the paddle" {
+    let game = game_with_one_brick()
+    place(mut game, 0, 5, CALLUS)
+    fly(mut game, 1.0, 4.0, STRAIGHT_UP)
+    wait_ms(mut game, 200)
+    assert game.bricks_left() == 0 && game.level_wait_ms > 0
+    // Callus does not have to go.
+    assert game.kind_at(0, 5) == CALLUS
+    wait_ms(mut game, LEVEL_WAIT_MS)
+    assert game.level == 2 && game.bricks_left() > 0 && game.is_holding()
+    assert game.lives == FIRST_LIVES
+}
+
+// ---- the ball ----
+
+test "a served ball waits, then goes where the aim points" {
+    let game = game_with_one_brick()
+    wait_ms(mut game, 10000)
+    assert game.is_holding()
+    game.aim_ms = AIM_PERIOD_MS / 4
+    game.advance(BUTTON_ACTION, BUTTON_ACTION, -1.0)
+    assert !game.is_holding()
+    assert is_close(game.balls[0].heading.x, std.f32.sin(AIM_LARGEST_ANGLE), 0.01)
+    assert game.balls[0].heading.y < 0.0
+}
+
+test "where the ball lands on the paddle decides where it goes" {
+    for place in [-1.0f32, -0.5f32, 0.0f32, 0.5f32, 1.0f32] {
+        let game = game_with_one_brick()
+        fly(mut game, game.paddle_x + place * game.paddle_half_width, PADDLE_TOP - 0.5, STRAIGHT_DOWN)
+        wait_ms(mut game, 50)
+        assert game.balls[0].heading.y < 0.0
+        assert is_close(game.balls[0].heading.x, std.f32.sin(place * PADDLE_LARGEST_ANGLE), 0.01)
+    }
+}
+
+test "a ball bounces off a flat wall of bricks as if it had no seams" {
+    for start in 0..40u32 {
+        let game = game_with_one_brick()
+        for column in 0..BRICK_COLUMNS { place(mut game, 5, column, CALLUS) }
+        let heading = unit(0.6, -0.8)
+        fly(mut game, 4.0 + start.to_f32() * 0.1, 9.0, heading)
+        while game.balls[0].heading.y < 0.0 { game.advance(0, 0, -1.0) }
+        assert is_close(game.balls[0].heading.x, 0.6, 0.001) && is_close(game.balls[0].heading.y, 0.8, 0.001)
+    }
+}
+
+test "walls and ceiling send the ball back" {
+    let game = game_with_one_brick()
+    fly(mut game, 19.0, 15.0, unit(1.0, -0.5))
+    wait_ms(mut game, 200)
+    assert game.balls[0].heading.x < 0.0
+    fly(mut game, 10.0, 1.0, STRAIGHT_UP)
+    wait_ms(mut game, 200)
+    assert game.balls[0].heading.y > 0.0
+}
+
+test "a ball never flies flat" {
+    let flat = steepen(Point { x: -1.0, y: 0.01 })
+    assert is_close(flat.y, FLATTEST_HEADING, 0.0001) && flat.x < 0.0
+    assert is_close(flat.x * flat.x + flat.y * flat.y, 1.0, 0.0001)
+}
+
+test "a missed ball costs a life, ends powers and is served again, until there are none" {
+    let game = game_with_one_brick()
+    for lives_left in [2u32, 1u32, 0u32] {
+        start_power(mut game, CLOT)
+        fly(mut game, 1.0, 21.0, STRAIGHT_DOWN)
+        wait_ms(mut game, 300)
+        assert game.lives == lives_left && !game.has_power(CLOT)
+        wait_ms(mut game, SERVE_WAIT_MS)
+        assert game.is_holding() == (lives_left > 0)
+    }
+    assert game.phase == .Over
+}
+
+// ---- bricks ----
+
+test "bone takes two hits, callus any number" {
+    let game = game_with_one_brick()
+    place(mut game, 3, 3, BONE)
+    place(mut game, 3, 4, CALLUS)
+    hit_brick(mut game, 3, 3, STRAIGHT_UP)
+    assert game.kind_at(3, 3) == BONE && game.score == 0
+    hit_brick(mut game, 3, 3, STRAIGHT_UP)
+    assert game.kind_at(3, 3) == EMPTY && game.score == 50
+    for _ in 0..20u32 { hit_brick(mut game, 3, 4, STRAIGHT_UP) }
+    assert game.kind_at(3, 4) == CALLUS
+}
+
+test "a cyst bursts its neighbors and sets off other cysts, but not callus" {
+    let game = game_with_one_brick()
+    place(mut game, 5, 5, CYST)
+    place(mut game, 5, 6, CYST)
+    place(mut game, 5, 7, 1)
+    place(mut game, 4, 4, BONE)
+    place(mut game, 6, 5, CALLUS)
+    place(mut game, 5, 9, 1)
+    hit_brick(mut game, 5, 5, STRAIGHT_UP)
+    assert game.kind_at(5, 6) == CYST
+    wait_ms(mut game, FUSE_MS)
+    assert game.kind_at(5, 6) == EMPTY && game.kind_at(4, 4) == EMPTY && game.kind_at(5, 7) == 1
+    wait_ms(mut game, FUSE_MS)
+    assert game.kind_at(5, 7) == EMPTY
+    assert game.kind_at(6, 5) == CALLUS && game.kind_at(5, 9) == 1
+}
+
+test "a tumor grows into gaps beside it until it is gone" {
+    let game = game_with_one_brick()
+    place(mut game, 5, 5, TUMOR)
+    wait_ms(mut game, TUMOR_GROWTH_MS * 3)
+    let infected: u32 = 0
+    for index in 0..BRICK_COUNT {
+        if game.bricks[index] != INFECTED { continue }
+        infected += 1
+        assert is_close(brick_centre(index).x, 11.0, 2.1) && is_close(brick_centre(index).y, 7.5, 1.1)
+    }
+    assert infected == 3
+    for _ in 0..TUMOR_HITS { hit_brick(mut game, 5, 5, STRAIGHT_UP) }
+    let left = game.bricks_left()
+    wait_ms(mut game, TUMOR_GROWTH_MS * 2)
+    assert game.bricks_left() == left
+}
+
+// ---- points ----
+
+test "quick breaks raise the multiplier, and a pause ends it" {
+    let game = game_with_one_brick()
+    for column in 1..=BRICKS_PER_BOOST.to_i32() {
+        place(mut game, 3, column, 1)
+        hit_brick(mut game, 3, column, STRAIGHT_UP)
+    }
+    assert game.boost_factor == 2
+    // The break that raises it already counts double.
+    assert game.score == 10 * (BRICKS_PER_BOOST - 1) + 20
+    wait_ms(mut game, BOOST_MS)
+    assert game.boost_factor == 1
+}
+
+// ---- powers ----
+
+test "mitosis splits every ball in three, up to the limit" {
+    let game = game_with_one_brick()
+    fly(mut game, 10.0, 15.0, STRAIGHT_UP)
+    start_power(mut game, MITOSIS)
+    assert count_balls(game) == 3
+    assert game.balls[1].heading.x < 0.0 && game.balls[2].heading.x > 0.0
+    start_power(mut game, MITOSIS)
+    assert count_balls(game) == 9
+    start_power(mut game, MITOSIS)
+    assert count_balls(game) == 12
+}
+
+test "losing one of several balls costs nothing" {
+    let game = game_with_one_brick()
+    fly(mut game, 1.0, 21.0, STRAIGHT_DOWN)
+    game.balls[1] = Ball { centre: Point { x: 10.0, y: 12.0 }, heading: STRAIGHT_UP, ..game.balls[0] }
+    wait_ms(mut game, 300)
+    assert count_balls(game) == 1 && game.lives == FIRST_LIVES
+}
+
+test "swelling and anemia change the paddle, and end each other" {
+    let game = game_with_one_brick()
+    start_power(mut game, SWELLING)
+    wait_ms(mut game, 500)
+    assert is_close(game.paddle_half_width, SWOLLEN_HALF_WIDTH, 0.01)
+    start_power(mut game, ANEMIA)
+    assert !game.has_power(SWELLING)
+    wait_ms(mut game, 500)
+    assert is_close(game.paddle_half_width, ANEMIC_HALF_WIDTH, 0.01)
+    wait_ms(mut game, POWER_DURATIONS_MS[ANEMIA.to_u64()] + 500)
+    assert is_close(game.paddle_half_width, PADDLE_HALF_WIDTH, 0.01)
+}
+
+test "clot slows the ball and adrenaline speeds it up" {
+    let game = game_with_one_brick()
+    let usual = game.ball_speed()
+    start_power(mut game, CLOT)
+    assert game.ball_speed() < usual * 0.7
+    start_power(mut game, ADRENALINE)
+    assert game.ball_speed() > usual * 1.2
+}
+
+test "a scab catches what the paddle misses" {
+    let game = game_with_one_brick()
+    start_power(mut game, SCAB)
+    fly(mut game, 1.0, 19.0, STRAIGHT_DOWN)
+    wait_ms(mut game, 400)
+    assert game.balls[0].active && game.balls[0].heading.y < 0.0
+}
+
+test "with a leech the ball sticks where it lands, and lets go by itself in the end" {
+    let game = game_with_one_brick()
+    start_power(mut game, LEECH)
+    fly(mut game, game.paddle_x + 1.0, 19.0, STRAIGHT_DOWN)
+    wait_ms(mut game, 100)
+    assert game.balls[0].held && is_close(game.balls[0].held_offset, 1.0, 0.01)
+    wait_ms(mut game, LONGEST_LEECH_HOLD_MS)
+    assert !game.balls[0].held
+}
+
+test "fever burns straight through a stack of bricks" {
+    let game = game_with_one_brick()
+    for row in 5..8i32 { place(mut game, row, 5, if row == 6 { BONE } else { 1 }) }
+    start_power(mut game, FEVER)
+    fly(mut game, 11.0, 12.0, STRAIGHT_UP)
+    wait_ms(mut game, 700)
+    for row in 5..8i32 { assert game.kind_at(row, 5) == EMPTY }
+    assert game.balls[0].heading.y < 0.0
+}
+
+test "hemorrhage bursts the neighbors of what a ball hits" {
+    let game = game_with_one_brick()
+    for column in 4..=6i32 { place(mut game, 5, column, 1) }
+    start_power(mut game, HEMORRHAGE)
+    fly(mut game, 11.0, 9.0, STRAIGHT_UP)
+    wait_ms(mut game, 300)
+    for column in 4..=6i32 { assert game.kind_at(5, column) == EMPTY }
+}
+
+test "a syringe shoots needles that break bricks" {
+    let game = game_with_one_brick()
+    place(mut game, 5, 4, 1)
+    game.advance(BUTTON_ACTION, BUTTON_ACTION, -1.0)
+    for needle in game.needles { assert !needle.active }
+    start_power(mut game, SYRINGE)
+    game.paddle_x = 10.0
+    fly(mut game, 15.0, 15.0, STRAIGHT_UP)
+    for _ in 0..200u32 { game.advance(BUTTON_ACTION, 0, 10.0) }
+    assert game.kind_at(5, 4) == EMPTY
+}
+
+test "a pickup works when caught and not when missed" {
+    let game = game_with_one_brick()
+    drop_pickup(mut game, TRANSFUSION, Point { x: 10.0, y: 15.0 })
+    wait_ms(mut game, 2000)
+    assert game.lives == FIRST_LIVES + 1
+    drop_pickup(mut game, TRANSFUSION, Point { x: 1.0, y: 15.0 })
+    wait_ms(mut game, 2000)
+    assert game.lives == FIRST_LIVES + 1
+    for pickup in game.pickups { assert pickup.power == NO_POWER }
+}
+
+test "nothing bad falls on the first level, and in the long run everything else does" {
+    let game = Game.new(3)
+    let seen = [false; 12]
+    for _ in 0..1000u32 { seen[choose_power(mut game).to_u64()] = true }
+    for power in 1..=POWER_COUNT { assert seen[power] == !is_bad(power.to_u8()) }
+    game.level = FIRST_BAD_LEVEL
+    for _ in 0..1000u32 { seen[choose_power(mut game).to_u64()] = true }
+    for power in 1..=POWER_COUNT { assert seen[power] }
+}
+
+// ---- whole games ----
+
+/// Follows the lowest ball coming down, and hits it with a different part of the paddle each time.
+fn autopilot_target(game: Game, step: u32) -> f32 {
+    let target = game.paddle_x
+    let lowest = 0.0f32
+    for ball in game.balls {
+        if ball.active && ball.heading.y > 0.0 && ball.centre.y > lowest {
+            lowest = ball.centre.y
+            target = ball.centre.x + std.f32.sin(step.to_f32() * 0.0007) * game.paddle_half_width * 0.8
+        }
+    }
+    std.f32.clamp(target, 0.0, BOARD_WIDTH)
+}
+
+test "every level can be finished, and nothing ever leaves the board" {
+    for level in 1..=LEVEL_COUNT {
+        let game = Game.new(level.to_u64() * 7)
+        start_level(mut game, level)
+        let step: u32 = 0
+        let score = 0u32
+        while game.level == level {
+            // Ten minutes of play is far more than any level should take.
+            assert step < 120000
+            game.lives = 3
+            let press = if step % 400 == 0 { BUTTON_ACTION } else { 0 }
+            game.advance(BUTTON_ACTION, press, autopilot_target(game, step))
+            step += 1
+            assert game.score >= score
+            score = game.score
+            for ball in game.balls {
+                if !ball.active { continue }
+                assert ball.centre.x >= BALL_RADIUS - 0.001 && ball.centre.x <= BOARD_WIDTH - BALL_RADIUS + 0.001
+                assert ball.centre.y >= BALL_RADIUS - 0.001
+                assert is_close(ball.heading.x * ball.heading.x + ball.heading.y * ball.heading.y, 1.0, 0.001)
+            }
+            assert game.paddle_x >= game.paddle_half_width - 0.001
+            assert game.paddle_x <= BOARD_WIDTH - game.paddle_half_width + 0.001
+            game.forget_events()
+        }
+    }
+}
+
+test "the same seed and input give the same game" {
+    let first = Game.new(9)
+    let second = Game.new(9)
+    for step in 0..20000u32 {
+        let press = if step % 400 == 0 { BUTTON_ACTION } else { 0 }
+        first.advance(0, press, autopilot_target(first, step))
+        second.advance(0, press, autopilot_target(second, step))
+    }
+    assert first.score > 0 && first.score == second.score
+    assert first.balls[0].centre.x == second.balls[0].centre.x
+}

@@ -1,0 +1,148 @@
+/// The functions TypeScript calls. `web/source/engine.ts` is the other side.
+///
+/// JavaScript allocates one `World` and one `Scene` and passes them back on
+/// every call as slices of length one.
+namespace bloodbrick
+
+@repr(C)
+pub struct World {
+    pub game: Game,
+    pub goo: Goo,
+    pub spray: Spray,
+}
+
+fn World.advance(mut world: World, held_buttons: u32, pressed_buttons: u32, pointer_x: f32) {
+    let first_new_event = world.game.event_count
+    world.game.advance(held_buttons, pressed_buttons, pointer_x)
+    world.goo.advance(world.game, first_new_event)
+    if world.game.phase == .Paused { return }
+    for i in 0..world.goo.splash_count { world.spray.throw(world.goo.splashes[i]) }
+    world.goo.splash_count = 0
+    // Nothing rests on a paddle that has burst.
+    let is_paddle_there = world.game.phase == .Playing && world.game.serve_wait_ms == 0
+    world.spray.advance(Ledges {
+        paddle_x: world.game.paddle_x, paddle_half_width: if is_paddle_there { world.game.paddle_half_width } else { 0.0 },
+        paddle_velocity: world.game.paddle_velocity, has_scab: world.game.has_power(SCAB),
+    })
+}
+
+pub const STATUS_LENGTH: u64 = 20
+/// Where the milliseconds left of each power start in the status. Power 0 is no power.
+pub const STATUS_POWERS: u64 = 8
+pub const NUMBERS_PER_EVENT: u64 = 3
+
+@export("bloodbrick_world_size")
+pub fn world_size() -> u32 { std.mem.size_of<World>().to_u32() }
+
+@export("bloodbrick_scene_size")
+pub fn scene_size() -> u32 { std.mem.size_of<Scene>().to_u32() }
+
+@export("bloodbrick_start")
+pub fn start(mut world: [World], seed: u32, calm: bool) {
+    world[0].game = Game.new(seed.to_u64())
+    world[0].goo = Goo.new(calm)
+    // The spray is large, so it is emptied in place instead of built and copied.
+    world[0].spray.clear()
+}
+
+/// Turn wobbles, splashes and flashes off or on.
+@export("bloodbrick_set_calm")
+pub fn set_calm(mut world: [World], calm: bool) {
+    world[0].goo.set_calm(calm)
+    if calm { world[0].spray.clear() }
+}
+
+/// Run whole steps. Presses count on the first step only. A negative `pointer_x` means no pointer.
+@export("bloodbrick_advance")
+pub fn advance(mut world: [World], held_buttons: u32, pressed_buttons: u32, pointer_x: f32, step_count: u32) {
+    for step_index in 0..step_count {
+        world[0].advance(held_buttons, if step_index == 0 { pressed_buttons } else { 0 }, pointer_x)
+    }
+}
+
+@export("bloodbrick_toggle_pause")
+pub fn toggle_pause(mut world: [World]) { world[0].game.toggle_pause() }
+
+@export("bloodbrick_draw")
+pub fn draw(world: [World], mut scene: [Scene], mut brick_texels: [u8]) {
+    draw_scene(world[0].game, world[0].goo, mut scene[0], mut brick_texels)
+}
+
+/// Fill in the mass of the spray, and return how many droplets there are.
+/// With none, the field is left alone.
+@export("bloodbrick_draw_spray")
+pub fn draw_spray(world: [World], mut mass: [f32]) -> u32 {
+    if world[0].spray.droplet_count > 0 { world[0].spray.draw_mass(mut mass) }
+    world[0].spray.droplet_count.to_u32()
+}
+
+/// Phase (0 playing, 1 paused, 2 over), score, level, lives, multiplier, how much
+/// of its time is left in thousandths, bricks left, whether a ball is held, and
+/// then the milliseconds left of each power.
+@export("bloodbrick_read_status")
+pub fn read_status(world: [World], mut status: [i32]) {
+    if status.len() < STATUS_LENGTH { return }
+    status[0] = match world[0].game.phase {
+        .Playing => 0
+        .Paused => 1
+        .Over => 2
+    }
+    status[1] = world[0].game.score.to_i32()
+    status[2] = world[0].game.level.to_i32()
+    status[3] = world[0].game.lives.to_i32()
+    status[4] = world[0].game.boost_factor.to_i32()
+    status[5] = world[0].game.boost_share().to_i32()
+    status[6] = world[0].game.bricks_left().to_i32()
+    status[7] = if world[0].game.is_holding() { 1 } else { 0 }
+    for power in 0..=POWER_COUNT { status[STATUS_POWERS + power] = world[0].game.power_left_ms[power].to_i32() }
+}
+
+/// An event as a code and up to two numbers. The codes are repeated in `engine.ts`.
+fn event_numbers(event: Event) -> [i32; 3] {
+    match event {
+        .LevelStarted { level } => [1, level.to_i32(), 0]
+        .Launched { .. } => [2, 0, 0]
+        .WallHit { .. } => [3, 0, 0]
+        .PaddleHit { .. } => [4, 0, 0]
+        .ScabHit { .. } => [5, 0, 0]
+        .BrickHit { is_callus, .. } => [6, if is_callus { 1 } else { 0 }, 0]
+        .BallTurned { .. } => [7, 0, 0]
+        .BrickBroken { kind, .. } => [8, kind.to_i32(), 0]
+        .Burst { .. } => [9, 0, 0]
+        .PickupDropped { power } => [10, power.to_i32(), 0]
+        .PowerStarted { power } => [11, power.to_i32(), 0]
+        .NeedleFired => [12, 0, 0]
+        .TumorGrew { .. } => [13, 0, 0]
+        .BallLost { .. } => [14, 0, 0]
+        .LifeLost { lives } => [15, lives.to_i32(), 0]
+        .LevelCleared { level, points } => [16, level.to_i32(), points.to_i32()]
+        .GameEnded => [17, 0, 0]
+    }
+}
+
+/// Copy out the events since the last call, and forget them. Returns how many.
+@export("bloodbrick_take_events")
+pub fn take_events(mut world: [World], mut numbers: [i32]) -> u32 {
+    let event_count = std.num.min(world[0].game.event_count, numbers.len() / NUMBERS_PER_EVENT)
+    for i in 0..event_count {
+        let values = event_numbers(world[0].game.events[i])
+        for position in 0..NUMBERS_PER_EVENT { numbers[i * NUMBERS_PER_EVENT + position] = values[position] }
+    }
+    world[0].game.forget_events()
+    event_count.to_u32()
+}
+
+// ---- for debugging ----
+
+@export("bloodbrick_debug_start_level")
+pub fn debug_start_level(mut world: [World], level: u32) {
+    if level == 0 || level > 99 { return }
+    start_level(mut world[0].game, level)
+    if !world[0].goo.calm { grow_level(mut world[0].goo) }
+}
+
+@export("bloodbrick_debug_drop")
+pub fn debug_drop(mut world: [World], power: u32) {
+    if power == 0 || power.to_u64() > POWER_COUNT { return }
+    drop_pickup(mut world[0].game, power.to_u8(), Point { x: world[0].game.paddle_x, y: 15.0 })
+}

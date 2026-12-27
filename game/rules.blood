@@ -1,0 +1,672 @@
+/// The rules: a deterministic brick breaker that knows nothing about drawing.
+///
+/// Time moves in fixed steps of `STEP_MS`. The same seed and the same input
+/// always give the same game. Everything worth showing or hearing is reported
+/// as an `Event`; effects read those and can never change the game.
+///
+/// Distances are in cells. (0, 0) is the board's top left corner, and y grows
+/// downward. A ball moves less than half its radius in a step, so it is enough
+/// to look for overlaps: nothing can be jumped over.
+namespace bloodbrick
+
+pub const BOARD_WIDTH: f32 = 20.0
+pub const BOARD_HEIGHT: f32 = 22.0
+pub const BRICK_COLUMNS: i32 = 10
+pub const BRICK_ROWS: i32 = 12
+pub const BRICK_COUNT: u64 = 120
+pub const BRICK_WIDTH: f32 = 2.0
+pub const BRICK_HEIGHT: f32 = 1.0
+/// The top edge of the first row of bricks.
+pub const BRICKS_TOP: f32 = 2.0
+
+pub const STEP_MS: u32 = 5
+pub const STEP_SECONDS: f32 = 0.005
+
+pub const BUTTON_LEFT: u32 = 1
+pub const BUTTON_RIGHT: u32 = 2
+/// Lets go of held balls when pressed, and shoots while held.
+pub const BUTTON_ACTION: u32 = 4
+
+/// A place on the board holds `EMPTY` or a kind of brick. 1 to 6 are flesh.
+pub const EMPTY: u8 = 0
+pub const LAST_FLESH: u8 = 6
+pub const BONE: u8 = 7
+pub const CALLUS: u8 = 8
+pub const CYST: u8 = 9
+pub const TUMOR: u8 = 10
+/// What a tumor grows. It earns nothing.
+pub const INFECTED: u8 = 11
+const BRICK_POINTS: [u32; 12] = [0, 10, 10, 20, 20, 30, 30, 50, 0, 40, 200, 0]
+const BONE_HITS: u8 = 2
+const TUMOR_HITS: u8 = 4
+
+pub const BALL_CAPACITY: u64 = 12
+pub const BALL_RADIUS: f32 = 0.34
+const FIRST_SPEED: f32 = 11.5
+const SPEED_PER_LEVEL: f32 = 0.45
+const FASTEST_LEVEL_SPEED: f32 = 17.0
+/// Every broken brick speeds the balls up a little, until the next serve.
+const SPEED_PER_BRICK: f32 = 0.05
+const LARGEST_RALLY_SPEED: f32 = 4.0
+const CLOT_SPEED: f32 = 0.58
+const ADRENALINE_SPEED: f32 = 1.3
+/// A ball always heads at least this much up or down, or it would never come back.
+const FLATTEST_HEADING: f32 = 0.24
+/// After this long without hitting anything that can break, a ball turns a little.
+const BORED_MS: u32 = 7000
+
+pub const PADDLE_TOP: f32 = 19.8
+pub const PADDLE_HEIGHT: f32 = 0.72
+const PADDLE_HALF_WIDTH: f32 = 1.9
+const SWOLLEN_HALF_WIDTH: f32 = 3.1
+const ANEMIC_HALF_WIDTH: f32 = 1.15
+const PADDLE_KEY_SPEED: f32 = 27.0
+/// Share of the way to full speed gained in each step.
+const PADDLE_EAGERNESS: f32 = 0.11
+const PADDLE_POINTER_SPEED: f32 = 120.0
+const PADDLE_GROWTH_SPEED: f32 = 7.0
+/// How far a ball hitting the very end of the paddle leans over, in radians.
+const PADDLE_LARGEST_ANGLE: f32 = 1.08
+/// A ball this far past the paddle's top is lost.
+const PADDLE_GRACE: f32 = 0.55
+
+pub const SCAB_TOP: f32 = 21.2
+
+/// While a ball is held, the aim swings from side to side.
+const AIM_LARGEST_ANGLE: f32 = 0.95
+const AIM_PERIOD_MS: u32 = 2600
+const LONGEST_LEECH_HOLD_MS: u32 = 4000
+
+const FIRST_LIVES: u32 = 3
+pub const MOST_LIVES: u32 = 6
+const SERVE_WAIT_MS: u32 = 900
+pub const LEVEL_WAIT_MS: u32 = 2000
+const LEVEL_POINTS: u32 = 250
+
+/// Every few bricks in quick succession raise the multiplier by one.
+pub const BRICKS_PER_BOOST: u32 = 4
+pub const LARGEST_BOOST: u32 = 10
+pub const BOOST_MS: u32 = 2800
+pub const HIGHEST_SCORE: u32 = 999999999
+
+/// How long after a brick bursts its neighbors go.
+const FUSE_MS: u32 = 90
+const TUMOR_GROWTH_MS: u32 = 5000
+
+pub const EVENT_CAPACITY: u64 = 128
+const PI: f32 = 3.1415927
+
+@repr(C)
+@derive(Copy, Default)
+pub struct Point { pub x: f32, pub y: f32 }
+
+@repr(u32)
+@derive(Copy, Eq, Show)
+pub enum Phase { Playing, Paused, Over }
+
+@repr(C)
+@derive(Copy)
+pub struct Ball {
+    pub active: bool,
+    pub centre: Point,
+    /// Always one long.
+    pub heading: Point,
+    /// Whether it is stuck to the paddle, how far from its middle, and for how long it has been.
+    pub held: bool,
+    pub held_offset: f32,
+    /// Stuck by a leech, which tires. A served ball waits as long as it takes.
+    by_leech: bool,
+    held_ms: u32,
+    bored_ms: u32,
+}
+
+@repr(C, u32)
+@derive(Copy)
+pub enum Event {
+    LevelStarted { level: u32 },
+    Launched { ball: u64 },
+    /// `normal` points away from what was hit.
+    WallHit { ball: u64, normal: Point },
+    PaddleHit { ball: u64 },
+    ScabHit { ball: u64 },
+    /// A brick was hit and is still there.
+    BrickHit { index: u64, is_callus: bool },
+    BallTurned { ball: u64, normal: Point },
+    BrickBroken { index: u64, kind: u32, heading: Point },
+    /// A burst reached the neighbors of the brick at `index`.
+    Burst { index: u64 },
+    PickupDropped { power: u32 },
+    PowerStarted { power: u32 },
+    NeedleFired,
+    TumorGrew { index: u64 },
+    BallLost { centre: Point },
+    LifeLost { lives: u32 },
+    LevelCleared { level: u32, points: u32 },
+    GameEnded,
+}
+
+/// `@repr(C)` because the whole game lives in memory that JavaScript allocates.
+@repr(C)
+pub struct Game {
+    pub bricks: [u8; 120],
+    /// How many more hits each brick takes.
+    pub hits_left: [u8; 120],
+    /// Milliseconds until the neighbors of each place burst, or 0.
+    fuses_ms: [u32; 120],
+    pub balls: [Ball; 12],
+    pub paddle_x: f32,
+    pub paddle_velocity: f32,
+    pub paddle_half_width: f32,
+    pub pickups: [Pickup; 6],
+    pub needles: [Needle; 12],
+    pub power_left_ms: [u32; 12],
+    pub phase: Phase,
+    pub score: u32,
+    pub level: u32,
+    pub lives: u32,
+    pub boost_factor: u32,
+    pub boost_left_ms: u32,
+    /// Bricks broken since the multiplier last rose.
+    boost_progress: u32,
+    aim_ms: u32,
+    /// Until the next ball is served, or the next level starts. 0 while playing.
+    serve_wait_ms: u32,
+    pub level_wait_ms: u32,
+    rally_bricks: u32,
+    bricks_since_drop: u32,
+    needle_wait_ms: u32,
+    tumor_ms: u32,
+    seed: u64,
+    draws: u64,
+    pub events: [Event; 128],
+    pub event_count: u64,
+}
+
+pub fn Game.new(seed: u64) -> Game {
+    let no_ball = Ball {
+        active: false, centre: Point.default(), heading: Point { x: 0.0, y: -1.0 }, held: false,
+        held_offset: 0.0, by_leech: false, held_ms: 0, bored_ms: 0,
+    }
+    let game = Game {
+        bricks: [EMPTY; 120], hits_left: [0; 120], fuses_ms: [0; 120], balls: [no_ball; 12],
+        paddle_x: BOARD_WIDTH * 0.5, paddle_velocity: 0.0, paddle_half_width: PADDLE_HALF_WIDTH,
+        pickups: [Pickup { power: NO_POWER, centre: Point.default() }; 6],
+        needles: [Needle { active: false, tip: Point.default() }; 12],
+        power_left_ms: [0; 12], phase: .Playing, score: 0, level: 1, lives: FIRST_LIVES,
+        boost_factor: 1, boost_left_ms: 0, boost_progress: 0, aim_ms: 0, serve_wait_ms: 0, level_wait_ms: 0,
+        rally_bricks: 0, bricks_since_drop: 0, needle_wait_ms: 0, tumor_ms: 0, seed, draws: 0,
+        events: [.GameEnded; 128], event_count: 0,
+    }
+    start_level(mut game, 1)
+    game
+}
+
+fn emit(mut game: Game, event: Event) {
+    if game.event_count < EVENT_CAPACITY {
+        game.events[game.event_count] = event
+        game.event_count += 1
+    }
+}
+
+fn random_below(mut game: Game, limit: u64) -> u64 {
+    game.draws += 1
+    std.rand.splitmix_word(game.seed, game.draws) % limit
+}
+
+// ---- levels ----
+
+pub fn start_level(mut game: Game, level: u32) {
+    game.level = level
+    let picture = level_picture(level)
+    for row in 0..BRICK_ROWS.to_u64() {
+        for column in 0..BRICK_COLUMNS.to_u64() {
+            let index = row * BRICK_COLUMNS.to_u64() + column
+            let kind = if row < PICTURE_ROWS { kind_for_symbol(picture[row].byte(column)) } else { EMPTY }
+            game.bricks[index] = kind
+            game.hits_left[index] = if kind == BONE { BONE_HITS } else if kind == TUMOR { TUMOR_HITS } else { 1 }
+            game.fuses_ms[index] = 0
+        }
+    }
+    game.tumor_ms = 0
+    end_powers(mut game)
+    end_boost(mut game)
+    emit(mut game, .LevelStarted { level })
+    serve(mut game)
+}
+
+fn serve(mut game: Game) {
+    for ball in mut game.balls { ball.active = false }
+    game.balls[0] = Ball {
+        active: true, centre: Point { x: game.paddle_x, y: PADDLE_TOP - BALL_RADIUS },
+        heading: Point { x: 0.0, y: -1.0 }, held: true, held_offset: 0.0, by_leech: false, held_ms: 0, bored_ms: 0,
+    }
+    game.aim_ms = 0
+    game.rally_bricks = 0
+}
+
+pub fn Game.bricks_left(game: Game) -> u32 {
+    let left: u32 = 0
+    for kind in game.bricks {
+        if kind != EMPTY && kind != CALLUS { left += 1 }
+    }
+    left
+}
+
+fn clear_level(mut game: Game) {
+    let points = add_points(mut game, LEVEL_POINTS * game.level)
+    game.level_wait_ms = LEVEL_WAIT_MS
+    emit(mut game, .LevelCleared { level: game.level, points })
+    end_powers(mut game)
+}
+
+// ---- points ----
+
+/// The score stops at its limit, because overflowing would end the program.
+fn add_points(mut game: Game, points: u32) -> u32 {
+    let boosted = points * game.boost_factor
+    game.score = std.num.min(game.score + boosted, HIGHEST_SCORE)
+    boosted
+}
+
+fn raise_boost(mut game: Game) {
+    game.boost_left_ms = BOOST_MS
+    game.boost_progress += 1
+    if game.boost_progress >= BRICKS_PER_BOOST {
+        game.boost_progress = 0
+        game.boost_factor = std.num.min(game.boost_factor + 1, LARGEST_BOOST)
+    }
+}
+
+fn end_boost(mut game: Game) {
+    game.boost_factor = 1
+    game.boost_left_ms = 0
+    game.boost_progress = 0
+}
+
+fn run_boost(mut game: Game) {
+    if game.boost_left_ms == 0 { return }
+    game.boost_left_ms -= std.num.min(STEP_MS, game.boost_left_ms)
+    if game.boost_left_ms == 0 { end_boost(mut game) }
+}
+
+/// How much of the multiplier's time is left, in thousandths.
+pub fn Game.boost_share(game: Game) -> u32 { game.boost_left_ms * 1000 / BOOST_MS }
+
+// ---- bricks ----
+
+pub fn is_inside(row: i32, column: i32) -> bool {
+    row >= 0 && row < BRICK_ROWS && column >= 0 && column < BRICK_COLUMNS
+}
+
+pub fn brick_index(row: i32, column: i32) -> u64 { (row * BRICK_COLUMNS + column).to_u64() }
+
+pub fn brick_centre(index: u64) -> Point {
+    let column = (index % BRICK_COLUMNS.to_u64()).to_f32()
+    let row = (index / BRICK_COLUMNS.to_u64()).to_f32()
+    Point { x: (column + 0.5) * BRICK_WIDTH, y: BRICKS_TOP + (row + 0.5) * BRICK_HEIGHT }
+}
+
+/// Outside the board counts as empty.
+pub fn Game.kind_at(game: Game, row: i32, column: i32) -> u8 {
+    if is_inside(row, column) { game.bricks[brick_index(row, column)] } else { EMPTY }
+}
+
+/// Hit the brick at a place that has one. `heading` is where the blow was going.
+fn hit_brick(mut game: Game, row: i32, column: i32, heading: Point) {
+    let index = brick_index(row, column)
+    let is_callus = game.bricks[index] == CALLUS
+    if is_callus || game.hits_left[index] > 1 {
+        if !is_callus { game.hits_left[index] -= 1 }
+        emit(mut game, .BrickHit { index, is_callus })
+        return
+    }
+    break_brick(mut game, index, heading)
+}
+
+fn break_brick(mut game: Game, index: u64, heading: Point) {
+    let kind = game.bricks[index]
+    game.bricks[index] = EMPTY
+    game.rally_bricks += 1
+    if kind != INFECTED { raise_boost(mut game) }
+    let _ = add_points(mut game, BRICK_POINTS[kind.to_u64()])
+    if kind == CYST { game.fuses_ms[index] = FUSE_MS }
+    emit(mut game, .BrickBroken { index, kind: kind.to_u32(), heading })
+    if kind != INFECTED { maybe_drop_pickup(mut game, brick_centre(index)) }
+}
+
+/// Bursts wait a moment, so that a chain of them runs across the board.
+fn run_fuses(mut game: Game) {
+    for index in 0..BRICK_COUNT {
+        if game.fuses_ms[index] == 0 { continue }
+        game.fuses_ms[index] -= std.num.min(STEP_MS, game.fuses_ms[index])
+        if game.fuses_ms[index] == 0 { burst(mut game, index) }
+    }
+}
+
+fn burst(mut game: Game, index: u64) {
+    emit(mut game, .Burst { index })
+    let row = index.to_i32() / BRICK_COLUMNS
+    let column = index.to_i32() % BRICK_COLUMNS
+    for down in -1i32..=1i32 {
+        for across in -1i32..=1i32 {
+            let kind = game.kind_at(row + down, column + across)
+            if kind == EMPTY || kind == CALLUS { continue }
+            break_brick(mut game, brick_index(row + down, column + across), unit(across.to_f32() * 2.0, down.to_f32()))
+        }
+    }
+}
+
+/// Every so often each tumor grows a brick in a gap beside it, unless a ball is there.
+fn run_tumors(mut game: Game) {
+    game.tumor_ms += STEP_MS
+    if game.tumor_ms < TUMOR_GROWTH_MS { return }
+    game.tumor_ms = 0
+    for index in 0..BRICK_COUNT {
+        if game.bricks[index] != TUMOR { continue }
+        let row = index.to_i32() / BRICK_COLUMNS
+        let column = index.to_i32() % BRICK_COLUMNS
+        let first = random_below(mut game, 9).to_i32()
+        for i in 0..9i32 {
+            let place = (first + i) % 9
+            let new_row = row + place / 3 - 1
+            let new_column = column + place % 3 - 1
+            if !is_inside(new_row, new_column) || game.kind_at(new_row, new_column) != EMPTY { continue }
+            let new_index = brick_index(new_row, new_column)
+            if is_ball_near(game, brick_centre(new_index)) { continue }
+            game.bricks[new_index] = INFECTED
+            game.hits_left[new_index] = 1
+            emit(mut game, .TumorGrew { index: new_index })
+            break
+        }
+    }
+}
+
+fn is_ball_near(game: Game, place: Point) -> bool {
+    for ball in game.balls {
+        if ball.active && std.f32.abs(ball.centre.x - place.x) < BRICK_WIDTH && std.f32.abs(ball.centre.y - place.y) < BRICK_HEIGHT * 1.5 {
+            return true
+        }
+    }
+    false
+}
+
+// ---- headings ----
+
+fn unit(x: f32, y: f32) -> Point {
+    let length = std.f32.sqrt(x * x + y * y)
+    if length < 0.0001 { return Point { x: 0.0, y: -1.0 } }
+    Point { x: x / length, y: y / length }
+}
+
+fn turn(heading: Point, angle: f32) -> Point {
+    let cosine = std.f32.cos(angle)
+    let sine = std.f32.sin(angle)
+    unit(heading.x * cosine - heading.y * sine, heading.x * sine + heading.y * cosine)
+}
+
+/// The heading this many radians to the right of straight up.
+fn upward(angle: f32) -> Point { Point { x: std.f32.sin(angle), y: -std.f32.cos(angle) } }
+
+/// Keep a heading from getting so flat that the ball would hang between the walls.
+fn steepen(heading: Point) -> Point {
+    if std.f32.abs(heading.y) >= FLATTEST_HEADING { return heading }
+    let y = if heading.y < 0.0 { -FLATTEST_HEADING } else { FLATTEST_HEADING }
+    let x = std.f32.sqrt(1.0f32 - y * y)
+    Point { x: if heading.x < 0.0 { -x } else { x }, y }
+}
+
+/// Bounce off a surface that faces along `normal`, if heading into it.
+fn reflect(heading: Point, normal: Point) -> Point {
+    let into = heading.x * normal.x + heading.y * normal.y
+    if into >= 0.0 { return heading }
+    steepen(unit(heading.x - 2.0 * into * normal.x, heading.y - 2.0 * into * normal.y))
+}
+
+// ---- balls ----
+
+pub fn Game.ball_speed(game: Game) -> f32 {
+    let level_speed = std.f32.min(FIRST_SPEED + (game.level - 1).to_f32() * SPEED_PER_LEVEL, FASTEST_LEVEL_SPEED)
+    let speed = level_speed + std.f32.min(game.rally_bricks.to_f32() * SPEED_PER_BRICK, LARGEST_RALLY_SPEED)
+    if game.has_power(CLOT) { speed *= CLOT_SPEED }
+    if game.has_power(ADRENALINE) { speed *= ADRENALINE_SPEED }
+    speed
+}
+
+/// Where a held ball would go if let go now, in radians to the right of straight up.
+pub fn Game.aim_angle(game: Game) -> f32 {
+    AIM_LARGEST_ANGLE * std.f32.sin(2.0 * PI * game.aim_ms.to_f32() / AIM_PERIOD_MS.to_f32())
+}
+
+pub fn Game.is_holding(game: Game) -> bool {
+    for ball in game.balls {
+        if ball.active && ball.held { return true }
+    }
+    false
+}
+
+fn ride_paddle(mut game: Game, index: u64) {
+    let reach = std.f32.max(game.paddle_half_width - BALL_RADIUS, 0.0)
+    let offset = std.f32.clamp(game.balls[index].held_offset, -reach, reach)
+    game.balls[index].held_offset = offset
+    game.balls[index].centre = Point {
+        x: std.f32.clamp(game.paddle_x + offset, BALL_RADIUS, BOARD_WIDTH - BALL_RADIUS), y: PADDLE_TOP - BALL_RADIUS,
+    }
+}
+
+fn launch(mut game: Game, index: u64) {
+    // Several balls let go together fan out.
+    let angle = std.f32.clamp(game.aim_angle() + game.balls[index].held_offset * 0.12, -1.2, 1.2)
+    game.balls[index].held = false
+    game.balls[index].bored_ms = 0
+    game.balls[index].heading = upward(angle)
+    emit(mut game, .Launched { ball: index })
+}
+
+fn run_held_balls(mut game: Game, pressed_buttons: u32) {
+    if game.is_holding() { game.aim_ms = (game.aim_ms + STEP_MS) % AIM_PERIOD_MS } else { game.aim_ms = 0 }
+    for index in 0..BALL_CAPACITY {
+        if !game.balls[index].active || !game.balls[index].held { continue }
+        ride_paddle(mut game, index)
+        game.balls[index].held_ms += STEP_MS
+        let is_tired = game.balls[index].by_leech && game.balls[index].held_ms > LONGEST_LEECH_HOLD_MS
+        if pressed_buttons & BUTTON_ACTION != 0 || is_tired { launch(mut game, index) }
+    }
+}
+
+fn bounce_off_walls(mut game: Game, index: u64, mut ball: Ball) {
+    let normal = Point.default()
+    if ball.centre.x < BALL_RADIUS { normal.x = 1.0 }
+    if ball.centre.x > BOARD_WIDTH - BALL_RADIUS { normal.x = -1.0 }
+    if ball.centre.y < BALL_RADIUS { normal.y = 1.0 }
+    if normal.x == 0.0 && normal.y == 0.0 { return }
+    ball.centre.x = std.f32.clamp(ball.centre.x, BALL_RADIUS, BOARD_WIDTH - BALL_RADIUS)
+    ball.centre.y = std.f32.max(ball.centre.y, BALL_RADIUS)
+    // One wall at a time, so that a corner sends the ball back the way it came.
+    if normal.x != 0.0 { ball.heading = reflect(ball.heading, Point { x: normal.x, y: 0.0 }) }
+    if normal.y != 0.0 { ball.heading = reflect(ball.heading, Point { x: 0.0, y: normal.y }) }
+    emit(mut game, .WallHit { ball: index, normal: unit(normal.x, normal.y) })
+}
+
+@derive(Copy)
+struct Contact { found: bool, row: i32, column: i32, distance: f32, normal: Point }
+
+/// The brick nearest to a ball that touches it. Taking the nearest is what keeps
+/// a ball from catching on the seams of a flat wall of bricks.
+fn find_contact(game: Game, ball: Ball) -> Contact {
+    let contact = Contact { found: false, row: 0, column: 0, distance: BALL_RADIUS, normal: Point.default() }
+    let middle_row = std.f32.floor((ball.centre.y - BRICKS_TOP) / BRICK_HEIGHT).to_i32()
+    let middle_column = std.f32.floor(ball.centre.x / BRICK_WIDTH).to_i32()
+    for row in (middle_row - 1)..=(middle_row + 1) {
+        for column in (middle_column - 1)..=(middle_column + 1) {
+            if game.kind_at(row, column) == EMPTY { continue }
+            let brick = brick_centre(brick_index(row, column))
+            let nearest_x = std.f32.clamp(ball.centre.x, brick.x - BRICK_WIDTH * 0.5, brick.x + BRICK_WIDTH * 0.5)
+            let nearest_y = std.f32.clamp(ball.centre.y, brick.y - BRICK_HEIGHT * 0.5, brick.y + BRICK_HEIGHT * 0.5)
+            let away_x = ball.centre.x - nearest_x
+            let away_y = ball.centre.y - nearest_y
+            let distance = std.f32.sqrt(away_x * away_x + away_y * away_y)
+            if distance >= contact.distance { continue }
+            // A ball right inside a brick goes back the way it came.
+            let normal = if distance > 0.0001 { unit(away_x, away_y) } else { Point { x: -ball.heading.x, y: -ball.heading.y } }
+            contact = Contact { found: true, row, column, distance, normal }
+        }
+    }
+    contact
+}
+
+fn bounce_off_bricks(mut game: Game, index: u64, mut ball: Ball) {
+    let contact = find_contact(game, ball)
+    if !contact.found { return }
+    let is_callus = game.kind_at(contact.row, contact.column) == CALLUS
+    let heading = ball.heading
+    if is_callus || !game.has_power(FEVER) {
+        ball.centre.x += contact.normal.x * (BALL_RADIUS - contact.distance)
+        ball.centre.y += contact.normal.y * (BALL_RADIUS - contact.distance)
+        ball.heading = reflect(ball.heading, contact.normal)
+        emit(mut game, .BallTurned { ball: index, normal: contact.normal })
+    } else {
+        // Fever goes through anything in one touch.
+        game.hits_left[brick_index(contact.row, contact.column)] = 1
+    }
+    if !is_callus {
+        ball.bored_ms = 0
+        if game.has_power(HEMORRHAGE) { game.fuses_ms[brick_index(contact.row, contact.column)] = FUSE_MS }
+    }
+    hit_brick(mut game, contact.row, contact.column, heading)
+}
+
+/// Where the ball lands on the paddle decides where it goes. That is how to aim.
+fn bounce_off_paddle(mut game: Game, index: u64, mut ball: Ball) {
+    if ball.heading.y <= 0.0 { return }
+    let past_top = ball.centre.y + BALL_RADIUS - PADDLE_TOP
+    let across = ball.centre.x - game.paddle_x
+    if past_top < 0.0 || past_top > PADDLE_GRACE || std.f32.abs(across) > game.paddle_half_width + BALL_RADIUS * 0.8 { return }
+    ball.centre.y = PADDLE_TOP - BALL_RADIUS
+    ball.heading = upward(std.f32.clamp(across / game.paddle_half_width, -1.0, 1.0) * PADDLE_LARGEST_ANGLE)
+    ball.bored_ms = 0
+    if game.has_power(LEECH) {
+        ball.held = true
+        ball.held_offset = across
+        ball.held_ms = 0
+        ball.by_leech = true
+    }
+    emit(mut game, .PaddleHit { ball: index })
+}
+
+fn bounce_off_scab(mut game: Game, index: u64, mut ball: Ball) {
+    let past_top = ball.centre.y + BALL_RADIUS - SCAB_TOP
+    if !game.has_power(SCAB) || ball.heading.y <= 0.0 || past_top < 0.0 || past_top > PADDLE_GRACE { return }
+    ball.centre.y = SCAB_TOP - BALL_RADIUS
+    ball.heading = reflect(ball.heading, Point { x: 0.0, y: -1.0 })
+    emit(mut game, .ScabHit { ball: index })
+}
+
+/// Break the endless loops a ball can fall into between things that never break.
+fn turn_if_bored(mut game: Game, mut ball: Ball) {
+    ball.bored_ms += STEP_MS
+    if ball.bored_ms < BORED_MS { return }
+    ball.bored_ms = BORED_MS / 2
+    let angle = 0.2 + random_below(mut game, 100).to_f32() * 0.004
+    ball.heading = steepen(turn(ball.heading, if random_below(mut game, 2) == 0 { angle } else { -angle }))
+}
+
+fn move_balls(mut game: Game) {
+    let distance = game.ball_speed() * STEP_SECONDS
+    for index in 0..BALL_CAPACITY {
+        let ball = game.balls[index]
+        if !ball.active || ball.held { continue }
+        ball.centre.x += ball.heading.x * distance
+        ball.centre.y += ball.heading.y * distance
+        turn_if_bored(mut game, mut ball)
+        bounce_off_walls(mut game, index, mut ball)
+        bounce_off_bricks(mut game, index, mut ball)
+        bounce_off_paddle(mut game, index, mut ball)
+        bounce_off_scab(mut game, index, mut ball)
+        if ball.centre.y > BOARD_HEIGHT + BALL_RADIUS {
+            ball.active = false
+            emit(mut game, .BallLost { centre: ball.centre })
+        }
+        game.balls[index] = ball
+    }
+}
+
+fn lose_life_if_empty(mut game: Game) {
+    for ball in game.balls {
+        if ball.active { return }
+    }
+    game.lives -= 1
+    end_powers(mut game)
+    end_boost(mut game)
+    emit(mut game, .LifeLost { lives: game.lives })
+    if game.lives == 0 {
+        game.phase = .Over
+        emit(mut game, .GameEnded)
+    } else {
+        game.serve_wait_ms = SERVE_WAIT_MS
+    }
+}
+
+// ---- the paddle ----
+
+fn move_paddle(mut game: Game, held_buttons: u32, pointer_x: f32) {
+    let target_width = if game.has_power(SWELLING) { SWOLLEN_HALF_WIDTH }
+        else if game.has_power(ANEMIA) { ANEMIC_HALF_WIDTH }
+        else { PADDLE_HALF_WIDTH }
+    let growth = PADDLE_GROWTH_SPEED * STEP_SECONDS
+    game.paddle_half_width += std.f32.clamp(target_width - game.paddle_half_width, -growth, growth)
+
+    let before = game.paddle_x
+    if pointer_x >= 0.0 {
+        let furthest = PADDLE_POINTER_SPEED * STEP_SECONDS
+        game.paddle_x += std.f32.clamp(pointer_x - game.paddle_x, -furthest, furthest)
+    } else {
+        let direction = (if held_buttons & BUTTON_RIGHT != 0 { 1.0f32 } else { 0.0f32 })
+            - (if held_buttons & BUTTON_LEFT != 0 { 1.0f32 } else { 0.0f32 })
+        game.paddle_velocity += (direction * PADDLE_KEY_SPEED - game.paddle_velocity) * PADDLE_EAGERNESS
+        game.paddle_x += game.paddle_velocity * STEP_SECONDS
+    }
+    game.paddle_x = std.f32.clamp(game.paddle_x, game.paddle_half_width, BOARD_WIDTH - game.paddle_half_width)
+    game.paddle_velocity = (game.paddle_x - before) / STEP_SECONDS
+}
+
+// ---- time ----
+
+/// Advance the game by one step of `STEP_MS`. A negative `pointer_x` means no pointer.
+pub fn Game.advance(mut game: Game, held_buttons: u32, pressed_buttons: u32, pointer_x: f32) {
+    if game.phase != .Playing { return }
+    move_paddle(mut game, held_buttons, pointer_x)
+    if game.level_wait_ms > 0 {
+        game.level_wait_ms -= std.num.min(STEP_MS, game.level_wait_ms)
+        if game.level_wait_ms == 0 { start_level(mut game, game.level + 1) }
+        return
+    }
+    run_boost(mut game)
+    run_powers(mut game)
+    run_fuses(mut game)
+    if game.serve_wait_ms > 0 {
+        game.serve_wait_ms -= std.num.min(STEP_MS, game.serve_wait_ms)
+        if game.serve_wait_ms == 0 { serve(mut game) }
+    } else {
+        run_held_balls(mut game, pressed_buttons)
+        fire_needles(mut game, held_buttons)
+        move_needles(mut game)
+        move_balls(mut game)
+        move_pickups(mut game)
+        run_tumors(mut game)
+    }
+    if game.bricks_left() == 0 {
+        clear_level(mut game)
+        return
+    }
+    if game.serve_wait_ms == 0 { lose_life_if_empty(mut game) }
+}
+
+pub fn Game.toggle_pause(mut game: Game) {
+    game.phase = match game.phase {
+        .Playing => .Paused
+        .Paused => .Playing
+        .Over => .Over
+    }
+}
+
+pub fn Game.forget_events(mut game: Game) { game.event_count = 0 }

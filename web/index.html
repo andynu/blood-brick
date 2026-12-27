@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>blood-brick</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='%23dc1f3a' d='M1 1h6v3H1zM9 1h6v3H9zM5 5h6v3H5zM3 13h10v2H3z'/><circle cx='10' cy='10.5' r='1.7' fill='%23f7f2e8'/></svg>">
+  <!-- Added to a Home Screen, the game opens without the browser around it. -->
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="theme-color" content="#0a0a0a">
+  <link rel="preload" href="fonts/openmono-kinky-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="main.js"></script>
+</head>
+<body>
+  <!-- Barely visible plumes that redden as lives run out, and a little paper grain. -->
+  <div id="mood" aria-hidden="true"></div>
+
+  <main id="stage" data-message="none">
+    <canvas id="board" role="img" aria-label="the board"></canvas>
+
+    <h1 class="title">blood-brick</h1>
+    <div class="settings">
+      <button id="calm-button" class="corner-button" type="button" title="no wobble, splashes or flashes">calm off</button>
+      <button id="fullscreen-button" class="corner-button" type="button" hidden>full screen</button>
+      <button id="sound-button" class="corner-button" type="button" title="m">sound on</button>
+      <button id="pause-button" class="corner-button for-touch" type="button">pause</button>
+    </div>
+
+    <dl class="panel numbers">
+      <dt>score</dt><dd id="score">0</dd>
+      <dt>lives</dt><dd id="lives" role="img"></dd>
+      <dt>bricks</dt><dd id="bricks-left">0</dd>
+      <dt>level</dt><dd id="level">1</dd>
+      <dd id="level-name"></dd>
+    </dl>
+
+    <canvas id="boost-fire" aria-hidden="true"></canvas>
+    <div class="panel" id="boost" hidden>
+      <p><strong id="boost-factor"></strong></p>
+      <div class="time-left"></div>
+    </div>
+
+    <ul class="panel" id="powers" aria-label="powers at work"></ul>
+
+    <dl class="panel controls">
+      <dt>mouse</dt><dd>move</dd>
+      <dt>← →</dt><dd>move</dd>
+      <dt>click</dt><dd>let go, shoot</dd>
+      <dt>space</dt><dd>let go, shoot</dd>
+      <dt>p</dt><dd>pause</dd>
+      <dt>r</dt><dd>restart</dd>
+      <dt>m</dt><dd>sound</dd>
+    </dl>
+
+    <p id="hint" hidden><span class="for-keys">click or press space</span><span class="for-touch">tap</span> to let go.</p>
+    <div id="stamps" role="status"></div>
+
+    <div class="message" id="ready-message" hidden>
+      <p>break every brick. don't drop the ball.</p>
+      <p class="call"><span class="for-keys">click or press enter</span><span class="for-touch">tap</span> to start.</p>
+    </div>
+    <div class="message" id="paused-message" hidden>
+      <p><strong class="stamp large">paused</strong></p>
+      <p class="call"><span class="for-keys">click or press p</span><span class="for-touch">tap</span> to go on.</p>
+    </div>
+    <div class="message" id="over-message" hidden>
+      <p><strong class="stamp large">bled out</strong></p>
+      <p class="points"><span id="final-score">0</span> points.</p>
+      <form id="name-form" hidden>
+        <label for="name-field" class="call">your name:</label>
+        <input id="name-field" type="text" autocomplete="off" spellcheck="false">
+        <button class="corner-button" type="submit">save</button>
+      </form>
+      <p class="call again"><span class="for-keys">click or press enter</span><span class="for-touch">tap</span> to play again.</p>
+    </div>
+    <section id="scoreboard" aria-label="ten best scores"><ol id="scores"></ol></section>
+    <p class="message" id="problem" role="alert" hidden></p>
+    <p id="debug-notice" hidden></p>
+    <footer>
+      Playing with the <a href="https://blood-lang.org" target="_blank" rel="noopener">blood</a> programming language.
+    </footer>
+  </main>
+
+  <!-- These roughen the red behind a stamp, never the letters. Each seed wears differently. -->
+  <svg width="0" height="0" aria-hidden="true">
+    <filter id="stamp-ink-0" x="-12%" y="-25%" width="124%" height="150%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.055 0.085" numOctaves="2" seed="7" result="noise"/>
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="3.4" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <filter id="stamp-ink-1" x="-12%" y="-25%" width="124%" height="150%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.055 0.085" numOctaves="2" seed="19" result="noise"/>
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="3.4" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <filter id="stamp-ink-2" x="-12%" y="-25%" width="124%" height="150%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.055 0.085" numOctaves="2" seed="31" result="noise"/>
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="3.4" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <filter id="stamp-ink-3" x="-12%" y="-25%" width="124%" height="150%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.055 0.085" numOctaves="2" seed="43" result="noise"/>
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="3.4" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </svg>
+</body>
+</html>

@@ -1,0 +1,82 @@
+# blood-brick
+
+A brick breaker where the bricks are jelly, the ball is alive, and everything you break bleeds.
+
+The rules and the physics are written in [Blood](https://github.com/anomalyco/blood) and compiled to WebAssembly. A thin layer of TypeScript handles input and sound, and WebGL2 prints everything as ink dots. It grew out of [blood-tris](https://github.com/andynu/blood-tris).
+
+## Playing
+
+| Input | Does |
+|---|---|
+| Mouse, or ← → | Move the paddle |
+| Click, or space | Let go of the ball. Hold to shoot, if you have the syringe |
+| p, r, m | Pause, restart, sound |
+| Touch | Drag anywhere to move, tap to let go |
+
+**Aiming:** while a ball sits on the paddle, a line of drops swings from side to side. Let go when it points where you want. After that, where the ball lands on the paddle decides where it goes: the middle sends it straight up, the ends send it off to the side.
+
+Breaking bricks in quick succession raises a multiplier, up to ×10. It ends when you go 2.8 seconds without breaking one.
+
+### Bricks
+
+| Brick | |
+|---|---|
+| Flesh | One hit. Six looks, worth 10 to 30 points |
+| Bone | Two hits. The first one cracks it |
+| Callus | Never breaks, and does not have to |
+| Cyst | Bursts all its neighbors, and sets off other cysts |
+| Tumor | Four hits. Grows new bricks around itself until it is gone |
+
+There are twelve levels. After the last they start over, faster.
+
+### Powers
+
+They fall out of broken bricks. Catch the pale ones, dodge the dark ones.
+
+| Power | Does |
+|---|---|
+| Mitosis | Every ball splits in three, up to twelve |
+| Transfusion | One more life |
+| Clot | Slows the balls |
+| Hemorrhage | Every hit bursts the neighbors too |
+| Leech | Balls stick to the paddle, ready to aim |
+| Swelling | A wider paddle |
+| Scab | A crust under the paddle that nothing gets past |
+| Syringe | Shoots needles |
+| Fever | Balls burn straight through |
+| Adrenaline | Bad: speeds the balls up |
+| Anemia | Bad: a narrower paddle |
+
+The calm button turns off the wobble, splashes and flashes. Until you press it, calm follows your system's reduced motion setting.
+
+## Building
+
+You need Node 24, Blood 0.0.22, and a Rust toolchain for its `wasm-ld`. There are no npm dependencies.
+
+```sh
+npm run build
+npm run serve     # http://127.0.0.1:4174
+npm test          # the Blood tests, and that both languages agree on shared numbers
+npm run check     # type checks (needs deno), Blood check and lint
+```
+
+`dist/` is then a folder of static files that any web server can host.
+
+Add `?level=5` to the address to start there, `?seed=5` to repeat a game's luck, or `?debug` for keys that drop each power, skip levels and let the computer play. `web/source/debug.ts` has the full list.
+
+## Where things are
+
+| Where | What |
+|---|---|
+| `game/levels.blood` | The levels, as pictures. Name new ones in `web/source/levels.ts` |
+| `game/rules.blood`, `powers.blood` | The rules. They know nothing about drawing |
+| `game/goo.blood`, `spray.blood` | Wobble, and the blood |
+| `game/scene.blood`, `exports.blood` | What the renderer reads, and the functions JavaScript calls |
+| `web/source/shaders.ts` | The drawing |
+| `web/source/pictures.ts` | The powers' pictures, typed out dot by dot |
+
+The effects can read the game but never change it, and a test holds them to that. Tuning constants are named and at the top of each file.
+
+## Credits
+
+The look follows [blood-lang.org](https://blood-lang.org). The fluid solver, both lighting models, the stamps and the paper grain are adapted from [anomalyco/blood](https://github.com/anomalyco/blood) (MIT, © 2026 Anomaly); see `THIRD-PARTY-LICENSE-blood.txt`. The fonts are OpenMono, under the SIL Open Font License in `web/fonts/OpenMono-OFL.txt`. This is a fan project, not affiliated with either.

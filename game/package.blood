@@ -1,0 +1,5 @@
+Package {
+    name: "bloodbrick"
+    version: "0.1.0"
+    ffi: Ffi { symbols: ["bloodbrick_*"] }
+}

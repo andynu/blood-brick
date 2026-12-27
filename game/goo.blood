@@ -1,0 +1,365 @@
+/// The gelatin: how the ball, the paddle and the bricks wobble. All for show.
+///
+/// `Goo` reads the game and its events and never writes to them, so nothing
+/// here can move a ball. Every wobble runs down to exactly zero.
+namespace bloodbrick
+
+/// A weight on a spring.
+@repr(C)
+@derive(Copy, Default)
+pub struct Spring { pub position: f32, pub velocity: f32 }
+
+const TWO_PI: f32 = 6.2831855
+/// Below this, a spring counts as still.
+const STILL: f32 = 0.0004
+
+/// Pull the weight toward zero. A `damping` of 1 stops without overshooting; less than 1 rings.
+fn Spring.settle(mut spring: Spring, frequency_hz: f32, damping: f32, furthest: f32) {
+    let stiffness = TWO_PI * frequency_hz
+    let pull = -stiffness * stiffness * spring.position - 2.0 * damping * stiffness * spring.velocity
+    spring.velocity += pull * STEP_SECONDS
+    spring.position = std.f32.clamp(spring.position + spring.velocity * STEP_SECONDS, -furthest, furthest)
+    if std.f32.abs(spring.position) < STILL && std.f32.abs(spring.velocity) < STILL * stiffness {
+        spring = Spring.default()
+    }
+}
+
+/// Rises from 0 to 1 as `value` goes from `start` to `end`, gently at both ends.
+fn smooth_rise(start: f32, end: f32, value: f32) -> f32 {
+    let progress = std.f32.clamp((value - start) / (end - start), 0.0, 1.0)
+    progress * progress * (3.0f32 - 2.0 * progress)
+}
+
+// ---- tuning ----
+
+const BALL_HZ: f32 = 9.0
+const BALL_DAMPING: f32 = 0.20
+/// A ball squashes flat against whatever it hits.
+const BALL_SQUASH_KICK: f32 = 24.0
+const LARGEST_BALL_STRETCH: f32 = 0.45
+/// Balls drip. Milliseconds from one drop to the next.
+const DRIP_MS: f32 = 55.0
+
+const DENT_HZ: f32 = 5.0
+const DENT_DAMPING: f32 = 0.18
+const DENT_KICK: f32 = 9.0
+const LARGEST_DENT: f32 = 0.30
+
+const LEAN_HZ: f32 = 4.6
+const LEAN_DAMPING: f32 = 0.22
+/// How much each change of speed throws the top of the paddle back.
+const LEAN_KICK: f32 = 0.16
+const LARGEST_LEAN: f32 = 0.42
+
+const BRICK_HZ: f32 = 6.5
+const BRICK_DAMPING: f32 = 0.20
+const BRICK_HIT_KICK: f32 = 9.0
+const NEIGHBOR_KICK: f32 = 3.0
+/// The bricks of a new level swell up one after another.
+const BRICK_WAVE_MS: f32 = 32.0
+
+const DRYING_MS: f32 = 1500.0
+/// How wet a broken brick leaves its neighbors.
+const SPATTERED_WETNESS: f32 = 0.62
+
+const RING_MS: f32 = 520.0
+const RING_START_RADIUS: f32 = 0.5
+const RING_TRAVEL: f32 = 3.4
+const RING_TRAVEL_MS: f32 = 150.0
+const RING_FADE_MS: f32 = 130.0
+
+const STAR_MS: f32 = 900.0
+const STAR_SWELL_MS: f32 = 45.0
+const STAR_FADE_MS: f32 = 190.0
+
+const FLOOD_MS: f32 = 1900.0
+/// A little over the top of the board, so its surface leaves the picture.
+const FLOOD_DEPTH: f32 = 22.6
+
+const DIP_HZ: f32 = 6.0
+const DIP_DAMPING: f32 = 0.30
+const DIP_KICK: f32 = 2.6
+
+const DROPLETS_PER_BRICK: u64 = 34
+const DROPLETS_PER_BALL: u64 = 14
+const DROPLETS_PER_CELL_OF_PADDLE: f32 = 34.0
+
+// ---- state ----
+
+pub const RING_CAPACITY: u64 = 5
+pub const SPLASH_CAPACITY: u64 = 32
+
+/// How much longer a ball is along `axis` than it should be.
+@repr(C)
+@derive(Copy)
+pub struct Squash { pub axis: Point, pub stretch: Spring }
+
+/// A shockwave spreading from an impact.
+@repr(C)
+@derive(Copy)
+pub struct Ring { pub active: bool, pub centre: Point, pub age_ms: f32, pub strength: f32 }
+
+@repr(C)
+pub struct Goo {
+    /// No wobble, splashes or flashes, for people who ask for reduced motion.
+    pub calm: bool,
+    pub age_ms: f32,
+    pub squashes: [Squash; 12],
+    pub drip_ms: f32,
+    pub lean: Spring,
+    pub dent: Spring,
+    /// Where the paddle was last hit, from its middle.
+    pub dent_offset: f32,
+    pub last_paddle_velocity: f32,
+    /// How much larger each brick is than it should be. -1 is not there at all.
+    pub swells: [Spring; 120],
+    /// Bricks still to swell up, and how long until they do.
+    pub swell_wait_ms: [f32; 120],
+    /// How bloody each brick is, from 1 to 0.
+    pub wetness: [f32; 120],
+    pub rings: [Ring; 5],
+    pub star: Ring,
+    /// The whole board gives a little under a blow.
+    pub dip: Spring,
+    /// Time since the game ended and the board began to fill with blood.
+    pub flood_ms: f32,
+    /// Blood waiting to be thrown.
+    pub splashes: [Splash; 32],
+    pub splash_count: u64,
+}
+
+pub fn Goo.new(calm: bool) -> Goo {
+    let nowhere = Point.default()
+    let no_ring = Ring { active: false, centre: nowhere, age_ms: 0.0, strength: 0.0 }
+    let no_splash = Splash { centre: nowhere, half_size: nowhere, velocity: nowhere, force: 0.0, droplet_count: 0 }
+    let goo = Goo {
+        calm, age_ms: 0.0, squashes: [Squash { axis: Point { x: 0.0, y: 1.0 }, stretch: Spring.default() }; 12],
+        drip_ms: 0.0, lean: Spring.default(), dent: Spring.default(), dent_offset: 0.0, last_paddle_velocity: 0.0,
+        swells: [Spring.default(); 120], swell_wait_ms: [0.0; 120], wetness: [0.0; 120], rings: [no_ring; 5],
+        star: no_ring, dip: Spring.default(), flood_ms: 0.0, splashes: [no_splash; 32], splash_count: 0,
+    }
+    if !calm { grow_level(mut goo) }
+    goo
+}
+
+/// Turn calm on or off. Turning it on ends every effect at once.
+pub fn Goo.set_calm(mut goo: Goo, calm: bool) {
+    if !calm || goo.calm {
+        goo.calm = calm
+        return
+    }
+    let still = Goo.new(true)
+    still.age_ms = goo.age_ms
+    still.wetness = goo.wetness
+    still.flood_ms = goo.flood_ms
+    goo = still
+}
+
+// ---- reacting to the game ----
+
+fn grow_level(mut goo: Goo) {
+    for index in 0..BRICK_COUNT {
+        let column = (index % BRICK_COLUMNS.to_u64()).to_f32()
+        let row = (index / BRICK_COLUMNS.to_u64()).to_f32()
+        goo.swells[index] = Spring { position: -1.0, velocity: 0.0 }
+        // From the middle of the top outward.
+        goo.swell_wait_ms[index] = (row + std.f32.abs(column - 4.5)) * BRICK_WAVE_MS
+        goo.wetness[index] = 1.0
+    }
+}
+
+fn throw(mut goo: Goo, splash: Splash) {
+    if goo.splash_count >= SPLASH_CAPACITY { return }
+    goo.splashes[goo.splash_count] = splash
+    goo.splash_count += 1
+}
+
+fn squash_ball(mut goo: Goo, ball: u64, normal: Point) {
+    goo.squashes[ball].axis = normal
+    goo.squashes[ball].stretch = Spring { position: 0.0, velocity: -BALL_SQUASH_KICK }
+}
+
+fn dent_paddle(mut goo: Goo, offset: f32, strength: f32) {
+    goo.dent_offset = offset
+    goo.dent.velocity += DENT_KICK * strength
+}
+
+fn begin_ring(mut goo: Goo, centre: Point, strength: f32) {
+    let slot: u64 = 0
+    for i in 1..RING_CAPACITY {
+        if !goo.rings[slot].active { break }
+        if !goo.rings[i].active || goo.rings[i].age_ms > goo.rings[slot].age_ms { slot = i }
+    }
+    goo.rings[slot] = Ring { active: true, centre, age_ms: 0.0, strength }
+}
+
+/// Jolt the bricks beside a place, and leave blood on them.
+fn spatter(mut goo: Goo, index: u64) {
+    let row = index.to_i32() / BRICK_COLUMNS
+    let column = index.to_i32() % BRICK_COLUMNS
+    for down in -1i32..=1i32 {
+        for across in -1i32..=1i32 {
+            if !is_inside(row + down, column + across) { continue }
+            let neighbor = brick_index(row + down, column + across)
+            let is_corner = down != 0 && across != 0
+            goo.swells[neighbor].velocity -= if is_corner { NEIGHBOR_KICK * 0.5 } else { NEIGHBOR_KICK }
+            goo.wetness[neighbor] = std.f32.max(goo.wetness[neighbor], if is_corner { 0.4 } else { SPATTERED_WETNESS })
+        }
+    }
+}
+
+fn splash_brick(mut goo: Goo, index: u64, heading: Point) {
+    throw(mut goo, Splash {
+        centre: brick_centre(index), half_size: Point { x: 0.85, y: 0.38 },
+        velocity: Point { x: heading.x * 6.0, y: heading.y * 6.0 - 3.0 }, force: 4.2, droplet_count: DROPLETS_PER_BRICK,
+    })
+}
+
+fn splash_ball(mut goo: Goo, centre: Point, velocity: Point) {
+    throw(mut goo, Splash {
+        centre, half_size: Point { x: 0.3, y: 0.3 }, velocity, force: 6.0, droplet_count: DROPLETS_PER_BALL,
+    })
+}
+
+fn splash_paddle(mut goo: Goo, game: Game) {
+    throw(mut goo, Splash {
+        centre: Point { x: game.paddle_x, y: PADDLE_TOP + PADDLE_HEIGHT * 0.5 },
+        half_size: Point { x: game.paddle_half_width, y: PADDLE_HEIGHT * 0.5 }, velocity: Point { x: 0.0, y: -13.0 },
+        force: 7.0, droplet_count: (game.paddle_half_width * 2.0 * DROPLETS_PER_CELL_OF_PADDLE).to_u64(),
+    })
+}
+
+fn react(mut goo: Goo, game: Game, event: Event) {
+    match event {
+        .LevelStarted { .. } => grow_level(mut goo)
+        .Launched { ball } => {
+            squash_ball(mut goo, ball, Point { x: 0.0, y: 1.0 })
+            dent_paddle(mut goo, game.balls[ball].centre.x - game.paddle_x, 0.8)
+        }
+        .WallHit { ball, normal } => squash_ball(mut goo, ball, normal)
+        .BallTurned { ball, normal } => squash_ball(mut goo, ball, normal)
+        .PaddleHit { ball } => {
+            squash_ball(mut goo, ball, Point { x: 0.0, y: 1.0 })
+            let centre = game.balls[ball].centre
+            dent_paddle(mut goo, centre.x - game.paddle_x, 1.0)
+            throw(mut goo, Splash {
+                centre: Point { x: centre.x, y: PADDLE_TOP - 0.1 }, half_size: Point { x: 0.35, y: 0.05 },
+                velocity: Point { x: 0.0, y: -7.0 }, force: 4.5, droplet_count: 8,
+            })
+        }
+        .ScabHit { ball } => {
+            squash_ball(mut goo, ball, Point { x: 0.0, y: 1.0 })
+            begin_ring(mut goo, game.balls[ball].centre, 0.5)
+        }
+        .BrickHit { index, .. } => {
+            goo.swells[index].velocity -= BRICK_HIT_KICK
+            begin_ring(mut goo, brick_centre(index), 0.4)
+        }
+        .BrickBroken { index, heading, .. } => {
+            spatter(mut goo, index)
+            splash_brick(mut goo, index, heading)
+        }
+        .Burst { index } => {
+            begin_ring(mut goo, brick_centre(index), 1.0)
+            goo.dip.velocity += DIP_KICK
+        }
+        .TumorGrew { index } => {
+            goo.swells[index] = Spring { position: -1.0, velocity: 0.0 }
+            goo.wetness[index] = 1.0
+        }
+        .PowerStarted { .. } => {
+            dent_paddle(mut goo, 0.0, 1.0)
+            begin_ring(mut goo, Point { x: game.paddle_x, y: PADDLE_TOP }, 0.7)
+        }
+        .BallLost { centre } => splash_ball(mut goo, Point { x: centre.x, y: 21.9 }, Point { x: 0.0, y: -17.0 })
+        .LifeLost { .. } => {
+            splash_paddle(mut goo, game)
+            goo.dip.velocity += DIP_KICK * 1.6
+        }
+        .LevelCleared { .. } => {
+            for ball in game.balls {
+                if ball.active { splash_ball(mut goo, ball.centre, Point { x: 0.0, y: -6.0 }) }
+            }
+            let first = first_ball_centre(game)
+            goo.star = Ring { active: true, centre: first, age_ms: 0.0, strength: 1.0 }
+            begin_ring(mut goo, first, 1.0)
+        }
+        _ => {}
+    }
+}
+
+fn first_ball_centre(game: Game) -> Point {
+    for ball in game.balls {
+        if ball.active { return ball.centre }
+    }
+    Point { x: BOARD_WIDTH * 0.5, y: BOARD_HEIGHT * 0.4 }
+}
+
+// ---- time ----
+
+fn drip(mut goo: Goo, game: Game) {
+    goo.drip_ms += STEP_MS.to_f32()
+    if goo.drip_ms < DRIP_MS { return }
+    goo.drip_ms = 0.0
+    if game.level_wait_ms > 0 { return }
+    for ball in game.balls {
+        if !ball.active || ball.held { continue }
+        throw(mut goo, Splash {
+            centre: ball.centre, half_size: Point { x: 0.12, y: 0.12 },
+            velocity: Point { x: ball.heading.x * 3.0, y: ball.heading.y * 3.0 }, force: 0.6, droplet_count: 1,
+        })
+    }
+}
+
+/// Follow the game through one step. Events from `first_new_event` on are news.
+pub fn Goo.advance(mut goo: Goo, game: Game, first_new_event: u64) {
+    if game.phase == .Paused { return }
+    let step_ms = STEP_MS.to_f32()
+    goo.age_ms += step_ms
+    if game.phase == .Over { goo.flood_ms += step_ms }
+    for i in 0..BRICK_COUNT { goo.wetness[i] = std.f32.max(goo.wetness[i] - step_ms / DRYING_MS, 0.0) }
+    if goo.calm { return }
+
+    for i in first_new_event..game.event_count { react(mut goo, game, game.events[i]) }
+    goo.lean.velocity -= (game.paddle_velocity - goo.last_paddle_velocity) * LEAN_KICK
+    goo.last_paddle_velocity = game.paddle_velocity
+    goo.lean.settle(LEAN_HZ, LEAN_DAMPING, LARGEST_LEAN)
+    goo.dent.settle(DENT_HZ, DENT_DAMPING, LARGEST_DENT)
+    goo.dip.settle(DIP_HZ, DIP_DAMPING, 1.0)
+    for squash in mut goo.squashes { squash.stretch.settle(BALL_HZ, BALL_DAMPING, LARGEST_BALL_STRETCH) }
+    for i in 0..BRICK_COUNT {
+        if goo.swell_wait_ms[i] > 0.0 { goo.swell_wait_ms[i] -= step_ms } else { goo.swells[i].settle(BRICK_HZ, BRICK_DAMPING, 1.0) }
+    }
+    for ring in mut goo.rings {
+        ring.age_ms += step_ms
+        if ring.age_ms >= RING_MS { ring.active = false }
+    }
+    goo.star.age_ms += step_ms
+    if goo.star.age_ms >= STAR_MS { goo.star.active = false }
+    drip(mut goo, game)
+}
+
+// ---- what it looks like ----
+
+/// Flares up in a few frames, then fades.
+pub fn Goo.star_brightness(goo: Goo) -> f32 {
+    if !goo.star.active { return 0.0 }
+    let since_peak = std.f32.max(goo.star.age_ms - STAR_SWELL_MS, 0.0)
+    smooth_rise(0.0, STAR_SWELL_MS, goo.star.age_ms) * std.f32.exp(-since_peak / STAR_FADE_MS)
+}
+
+/// How deep the blood is. Calm games fill at once, and stay still.
+pub fn Goo.flood_level(goo: Goo) -> f32 {
+    if goo.flood_ms == 0.0 { return 0.0 }
+    if goo.calm { return FLOOD_DEPTH }
+    FLOOD_DEPTH * smooth_rise(0.0, FLOOD_MS, goo.flood_ms)
+}
+
+pub fn Ring.radius(ring: Ring) -> f32 {
+    RING_START_RADIUS + RING_TRAVEL * (1.0f32 - std.f32.exp(-ring.age_ms / RING_TRAVEL_MS))
+}
+
+pub fn Ring.brightness(ring: Ring) -> f32 {
+    if !ring.active { return 0.0 }
+    ring.strength * std.f32.exp(-ring.age_ms / RING_FADE_MS)
+}

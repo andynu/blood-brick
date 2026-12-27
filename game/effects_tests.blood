@@ -1,0 +1,84 @@
+namespace bloodbrick
+
+fn new_world(calm: bool) -> World {
+    World { game: Game.new(5), goo: Goo.new(calm), spray: Spray.new() }
+}
+
+/// Play by autopilot, and check after every step.
+fn play(mut world: World, step_count: u32, check: (World) -> ()) {
+    for step in 0..step_count {
+        let press = if step % 400 == 0 { BUTTON_ACTION } else { 0 }
+        world.advance(BUTTON_ACTION, press, autopilot_target(world.game, step))
+        world.game.forget_events()
+        check(world)
+    }
+}
+
+test "effects never change the game" {
+    let shown = new_world(false)
+    let calm = new_world(true)
+    play(mut shown, 12000) { _ => }
+    play(mut calm, 12000) { _ => }
+    assert shown.game.score > 0 && shown.game.score == calm.game.score
+    assert shown.game.balls[0].centre.x == calm.game.balls[0].centre.x
+}
+
+test "a calm game throws no blood and shows bricks at their size" {
+    let world = new_world(true)
+    play(mut world, 6000) { world =>
+        assert world.spray.droplet_count == 0
+        assert world.goo.swells[0].position == 0.0
+    }
+}
+
+test "blood stays inside the walls, finite, and within its speed limit" {
+    let world = new_world(false)
+    let most = 0u64
+    play(mut world, 12000) { world =>
+        most = std.num.max(most, world.spray.droplet_count)
+        for i in 0..world.spray.droplet_count {
+            let droplet = world.spray.droplets[i]
+            assert droplet.x >= LEFT_WALL - 30.0 && droplet.x <= RIGHT_WALL + 30.0
+            assert droplet.y - droplet.y == 0.0 && std.f32.abs(droplet.velocity_y) <= FASTEST * 2.0
+        }
+    }
+    assert most > 60
+}
+
+test "the paddle holds blood up until its time is over" {
+    let ledges = Ledges { paddle_x: 10.0, paddle_half_width: 2.0, paddle_velocity: 0.0, has_scab: false }
+    let surface = (PADDLE_TOP + BOARD_TOP) * UNITS_PER_CELL
+    let over_paddle = Droplet {
+        x: (10.0 + BOARD_LEFT) * UNITS_PER_CELL, y: surface - 1.0, velocity_y: 8.0, life_ms: 500.0, ..Droplet.default()
+    }
+    let beside = Droplet { x: (14.0 + BOARD_LEFT) * UNITS_PER_CELL, ..over_paddle }
+    let old = Droplet { life_ms: 5.0, ..over_paddle }
+    move_droplet(mut over_paddle, ledges)
+    move_droplet(mut beside, ledges)
+    move_droplet(mut old, ledges)
+    assert over_paddle.y == surface && over_paddle.velocity_y < 0.0
+    assert beside.y > surface && old.y > surface
+}
+
+test "there is always room for more blood" {
+    let spray = Spray.new()
+    for _ in 0..200u32 { spray.throw(Splash {
+        centre: Point { x: 10.0, y: 10.0 }, half_size: Point { x: 1.0, y: 1.0 }, velocity: Point.default(), force: 1.0, droplet_count: 26,
+    }) }
+    assert spray.droplet_count == DROPLET_CAPACITY
+}
+
+test "every wobble comes to rest" {
+    let spring = Spring { position: 0.3, velocity: -20.0 }
+    for _ in 0..2000u32 { spring.settle(BRICK_HZ, BRICK_DAMPING, 1.0) }
+    assert spring.position == 0.0 && spring.velocity == 0.0
+}
+
+test "the board floods when the game is over" {
+    let world = new_world(false)
+    world.game.lives = 1
+    world.advance(BUTTON_ACTION, BUTTON_ACTION, 10.0)
+    for _ in 0..4000u32 { world.advance(0, 0, 1.2) }
+    assert world.game.phase == .Over
+    assert world.goo.flood_level() == FLOOD_DEPTH
+}
