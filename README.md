@@ -2,6 +2,8 @@
 
 A brick breaker where the bricks are jelly, the ball is alive, and everything you break bleeds.
 
+**Play it: https://andynu.com/bloodbrick/**
+
 The rules and the physics are written in [Blood](https://github.com/anomalyco/blood) and compiled to WebAssembly. A thin layer of TypeScript handles input and sound, and WebGL2 prints everything as ink dots. It grew out of [blood-tris](https://github.com/andynu/blood-tris).
 
 ## Playing
