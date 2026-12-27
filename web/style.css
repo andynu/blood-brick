@@ -16,6 +16,7 @@
 
 :root {
   --cell: 30px;
+  --text-scale: 1;
   --ground: #0a0a0a;
   --red: #dc1f3a;
   --bright-red: #f4475f;
@@ -296,7 +297,7 @@ body {
 [data-touch] .for-keys { display: none; }
 [data-touch] .for-touch { display: inline; }
 [data-touch] .controls { display: none; }
-[data-touch] body { position: fixed; inset: 0; min-height: 0; overflow: hidden; }
+[data-touch] body { position: fixed; inset: 0; min-height: 0; overflow: hidden; touch-action: none; }
 /* Safari zooms in on a field with smaller letters. */
 [data-touch] #name-field { font-size: max(16px, 1em); }
 #name-field { user-select: text; -webkit-user-select: text; }
@@ -314,6 +315,8 @@ footer {
 }
 footer a { position: relative; color: var(--bright-red); text-underline-offset: .2em; pointer-events: auto; }
 footer a:hover { color: #fff; }
+/* A thumb steering down here must not open a page in the middle of a game. */
+[data-touch] #stage[data-message="none"] footer a { pointer-events: none; }
 
 /* ---- tall windows and phones: numbers above the board, powers below ----
 
@@ -323,32 +326,32 @@ footer a:hover { color: #fff; }
   --board-width: calc(20 * var(--cell));
   --board-bottom: calc(var(--board-top) + 22 * var(--cell));
 
-  #stage { position: fixed; inset: 0; width: auto; height: auto; font-size: 13px; }
+  #stage { position: fixed; inset: 0; width: auto; height: auto; font-size: calc(13px * var(--text-scale)); }
   #board { inset: 0 auto auto 0; }
   .controls { display: none; }
-  .title { left: 12px; top: 8px; font-size: 16px; }
-  #fullscreen-button { display: none; }
-  .settings { right: 10px; top: 9px; gap: 1.2ch; }
-  .numbers { left: 12px; right: 12px; top: 36px; width: auto; display: grid; grid-template-columns: 1.5fr 1fr 1fr 1.3fr; grid-template-rows: auto auto; grid-auto-flow: column; }
-  .numbers :is(dt, dd) { font-size: 12px; line-height: 1.25; margin: 0; }
-  .numbers dd { font-size: 18px; }
+  .title { left: calc(12px * var(--text-scale)); top: calc(8px * var(--text-scale)); font-size: calc(16px * var(--text-scale)); }
+  @media (max-width: 560px) { #fullscreen-button { display: none; } }
+  .settings { right: calc(10px * var(--text-scale)); top: calc(9px * var(--text-scale)); gap: 1.2ch; }
+  .numbers { left: calc(12px * var(--text-scale)); right: calc(12px * var(--text-scale)); top: calc(36px * var(--text-scale)); width: auto; display: grid; grid-template-columns: 1.5fr 1fr 1fr 1.3fr; grid-template-rows: auto auto; grid-auto-flow: column; }
+  .numbers :is(dt, dd) { font-size: calc(12px * var(--text-scale)); line-height: 1.25; margin: 0; }
+  .numbers dd { font-size: calc(18px * var(--text-scale)); }
   .numbers #level-name { display: none; }
 
-  #boost { left: auto; right: 12px; bottom: auto; top: calc(var(--board-bottom) + 6px); width: 84px; }
-  #boost-fire { left: auto; right: 6px; width: 96px; bottom: auto; top: calc(var(--board-bottom) - 34px); }
-  #powers { left: 12px; right: 110px; width: auto; top: calc(var(--board-bottom) + 14px); display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
-  #powers li { display: block; width: 40px; margin: 0; }
+  #boost { left: auto; right: calc(12px * var(--text-scale)); bottom: auto; top: calc(var(--board-bottom) + 6px * var(--text-scale)); width: calc(84px * var(--text-scale)); }
+  #boost-fire { left: auto; right: calc(6px * var(--text-scale)); width: calc(96px * var(--text-scale)); bottom: auto; top: calc(var(--board-bottom) - 34px * var(--text-scale)); }
+  #powers { left: calc(12px * var(--text-scale)); right: calc(110px * var(--text-scale)); width: auto; top: calc(var(--board-bottom) + 14px * var(--text-scale)); display: flex; flex-wrap: wrap; gap: calc(8px * var(--text-scale)); margin: 0; }
+  #powers li { display: block; width: calc(40px * var(--text-scale)); margin: 0; }
   #powers :is(strong, span) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .power-icon { width: 40px; height: 40px; }
+  .power-icon { width: calc(40px * var(--text-scale)); height: calc(40px * var(--text-scale)); }
 
   #hint { left: 0; width: 100%; top: calc(var(--board-bottom) - 1.3em); }
   #stamps { left: 0; width: 100%; top: calc(var(--board-top) + 12.4 * var(--cell)); }
   .message { left: 0; width: 100%; top: calc(var(--board-top) + 11 * var(--cell)); }
   #over-message { top: calc(var(--board-top) + 1.5 * var(--cell)); }
-  #scoreboard { left: max(16px, 50% - 170px); right: max(16px, 50% - 170px); width: auto; top: calc(var(--board-top) + 11 * var(--cell)); }
+  #scoreboard { left: max(16px, 50% - 170px * var(--text-scale)); right: max(16px, 50% - 170px * var(--text-scale)); width: auto; top: calc(var(--board-top) + 11 * var(--cell)); }
   #stage[data-message="ready"] #scoreboard { top: calc(var(--board-top) + 9 * var(--cell)); }
   #stage[data-message="ready"] .message { top: calc(var(--board-top) + 4 * var(--cell)); }
-  footer { bottom: 6px; font-size: 11px; }
+  footer { bottom: calc(6px * var(--text-scale)); font-size: calc(11px * var(--text-scale)); }
 }
 
 #debug-notice {

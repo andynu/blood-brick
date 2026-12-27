@@ -181,7 +181,8 @@ export function createSound() {
     wake() {
       try {
         context ??= openContext()
-        if (context.state === "suspended") context.resume().catch(() => {})
+        // Safari also has "interrupted", after a call or a switch to another app.
+        if (context.state !== "running") context.resume().catch(() => {})
       } catch { /* A browser without sound can still play the game. */ }
     },
     /** Plays one frame's events. Repeats of the same event in a frame sound once. */

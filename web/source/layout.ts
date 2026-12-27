@@ -32,6 +32,8 @@ export type View = {
   /** The board's top left corner on the canvas. */
   boardLeft: number
   boardTop: number
+  /** How much larger than on a phone the words around an upright board are. */
+  textScale: number
 }
 
 const alignDown = (length: number) => Math.floor(length / CELL_SIZE_STEP) * CELL_SIZE_STEP
@@ -42,7 +44,7 @@ function planWide(windowWidth: number, windowHeight: number): View {
   const cellSize = alignCell(Math.min(windowWidth / STAGE_COLUMNS, windowHeight / STAGE_ROWS))
   return {
     kind: "wide", cellSize, width: STAGE_COLUMNS * cellSize, height: STAGE_ROWS * cellSize,
-    boardLeft: BOARD_LEFT * cellSize, boardTop: BOARD_TOP * cellSize,
+    boardLeft: BOARD_LEFT * cellSize, boardTop: BOARD_TOP * cellSize, textScale: 1,
   }
 }
 
@@ -50,15 +52,20 @@ function planWide(windowWidth: number, windowHeight: number): View {
 const UPRIGHT_HEADER = 84
 const UPRIGHT_FOOTER = 120
 const NARROWEST_MARGIN = 7
+/** Words stay as they are on a phone up to this width, then grow with the window. */
+const WIDEST_PHONE = 560
+const LARGEST_TEXT_SCALE = 1.5
 
 function planUpright(windowWidth: number, windowHeight: number): View {
+  const textScale = Math.max(1, Math.min(LARGEST_TEXT_SCALE, windowWidth / WIDEST_PHONE))
+  const header = alignDown(UPRIGHT_HEADER * textScale)
   const cellSize = alignCell(Math.min(
-    (windowWidth - 2 * NARROWEST_MARGIN) / BOARD_WIDTH, (windowHeight - UPRIGHT_HEADER - UPRIGHT_FOOTER) / BOARD_HEIGHT,
+    (windowWidth - 2 * NARROWEST_MARGIN) / BOARD_WIDTH, (windowHeight - header - UPRIGHT_FOOTER) / BOARD_HEIGHT,
   ))
   return {
     kind: "upright", cellSize,
-    width: alignDown(windowWidth + CELL_SIZE_STEP), height: UPRIGHT_HEADER + (STAGE_ROWS - BOARD_TOP) * cellSize,
-    boardLeft: alignDown((windowWidth - BOARD_WIDTH * cellSize) / 2), boardTop: UPRIGHT_HEADER,
+    width: alignDown(windowWidth + CELL_SIZE_STEP), height: header + (STAGE_ROWS - BOARD_TOP) * cellSize,
+    boardLeft: alignDown((windowWidth - BOARD_WIDTH * cellSize) / 2), boardTop: header, textScale,
   }
 }
 

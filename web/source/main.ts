@@ -45,6 +45,8 @@ function runGame(engine: Engine, canvas: HTMLCanvasElement) {
   const input = listenToInput(canvas, {
     onCommand: obey,
     onTap() {
+      // The system can silence a game that is still going, so every tap asks for sound again.
+      sound.wake()
       if (!waitingToStart && engine.status().phase === "playing") return false
       obey("start")
       return true
@@ -178,6 +180,7 @@ function runGame(engine: Engine, canvas: HTMLCanvasElement) {
     page.style.setProperty("--cell", `${view.cellSize}px`)
     page.style.setProperty("--board-left", `${view.boardLeft}px`)
     page.style.setProperty("--board-top", `${view.boardTop}px`)
+    page.style.setProperty("--text-scale", String(view.textScale))
     canvas.style.width = `${view.width}px`
     canvas.style.height = `${view.height}px`
     input.setView(view)
