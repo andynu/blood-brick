@@ -33,7 +33,7 @@ Breaking bricks in quick succession raises a multiplier, up to ×10. It ends whe
 | Cyst | Bursts all its neighbors, and sets off other cysts |
 | Tumor | Four hits. Grows new bricks around itself until it is gone |
 
-There are thirteen levels. After the last they start over, faster.
+There are fourteen levels. After the last they start over, faster.
 
 ### Powers
 

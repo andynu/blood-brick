@@ -5,7 +5,7 @@
 /// bricks around itself until it is gone). S is a scar (turns to callus when hit).
 namespace bloodbrick
 
-pub const LEVEL_COUNT: u32 = 13
+pub const LEVEL_COUNT: u32 = 14
 pub const PICTURE_ROWS: u64 = 10
 
 pub fn level_picture(level: u32) -> [str; 10] {
@@ -106,7 +106,19 @@ pub fn level_picture(level: u32) -> [str; 10] {
             "33oS33So33",
             "3333333333",
         ]
-        8u32 => [ // marrow
+        8u32 => [ // intestines
+            "S5666633.6",
+            "5........5",
+            "6.3366665S",
+            "5........5",
+            "S5666633.6",
+            "55.......5",
+            "3..336665S",
+            "55.......5",
+            "S5666633.6",
+            "..........",
+        ]
+        9u32 => [ // marrow
             "BBBBBBBBBB",
             "B33333333B",
             "B3oooooo3B",
@@ -118,7 +130,7 @@ pub fn level_picture(level: u32) -> [str; 10] {
             ".BBBBBBBB.",
             "..........",
         ]
-        9u32 => [ // valves
+        10u32 => [ // valves
             "5555555555",
             "3333333333",
             "#...##...#",
@@ -130,7 +142,7 @@ pub fn level_picture(level: u32) -> [str; 10] {
             "....##....",
             "..........",
         ]
-        10u32 => [ // eye
+        11u32 => [ // eye
             "....11....",
             "..111111..",
             ".11444411.",
@@ -142,7 +154,7 @@ pub fn level_picture(level: u32) -> [str; 10] {
             "....11....",
             "..........",
         ]
-        11u32 => [ // plaque
+        12u32 => [ // plaque
             "o1#1o1#1o1",
             "1B1B1B1B1B",
             "33S3333S33",
