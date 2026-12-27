@@ -53,7 +53,20 @@ The calm button turns off the wobble, splashes and flashes. Until you press it, 
 
 ## Building
 
-You need Node 24, Blood 0.0.22, and a Rust toolchain for its `wasm-ld`. There are no npm dependencies.
+You need:
+
+- **Node 24** or newer. There are no npm dependencies.
+- **Blood**, in `~/.blood`, where its installer puts it. Versions 0.0.22 and 0.0.24 both work. Blood changes quickly, so if a newer one does not, ask for this one:
+
+  ```sh
+  curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
+  sh install.sh --version 0.0.24
+  ```
+
+  Blood's [README](https://github.com/anomalyco/blood#get-started) lists the systems it runs on.
+- **`wasm-ld`**, a linker. A Rust toolchain from [rustup](https://rustup.rs) has one, and the build finds it there. Otherwise install LLVM's `lld` (`brew install lld` on a Mac), or set `BLOOD_WASM_LD` to its path.
+
+So far this has only been built on a Mac. The game itself needs a browser with WebGL2.
 
 ```sh
 npm run build
