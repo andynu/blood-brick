@@ -1,0 +1,59 @@
+:root { --ground: #0a0a0a; --line: #2c2a2a; --ink: #b4b1ad; --bright: #f2f2f2; --red: #dc1f3a; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 14px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+header { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--line); }
+h1 { margin: 0; color: #f4475f; font-size: 16px; text-transform: uppercase; }
+#save-state { margin-left: auto; }
+#save-state.bad { color: #ff8292; }
+button, input[type="text"] { padding: 5px 10px; border: 1px solid #4a4646; border-radius: 4px; background: #171515; color: var(--bright); font: inherit; }
+button { cursor: pointer; }
+button:hover:enabled { border-color: #8a8580; }
+button:disabled { opacity: .35; cursor: default; }
+:focus-visible { outline: 2px solid #f4475f; outline-offset: 1px; }
+#save { border-color: var(--red); background: var(--red); color: #fff; }
+main { display: grid; grid-template-columns: 220px minmax(320px, 640px) 270px; gap: 28px; justify-content: center; padding: 20px; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+.name { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.name input { flex: 1; }
+
+#levels { margin: 0; padding: 0; list-style: none; max-height: calc(100vh - 170px); overflow: auto; }
+#levels button { display: grid; grid-template-columns: 3ch 1fr 50px; align-items: center; width: 100%; border-color: transparent; background: none; color: var(--ink); text-align: left; }
+#levels button[aria-current] { border-color: var(--red); background: #1d1012; color: var(--bright); }
+.thumbnail { display: grid; grid-template-columns: repeat(10, 5px); grid-auto-rows: 3px; }
+
+/* The board's own shape: 20 by 22 cells, the bricks two cells down. */
+#board { position: relative; aspect-ratio: 20 / 22; border: 3px solid #4a4646; border-bottom-color: transparent; }
+#grid { position: absolute; left: 0; top: calc(100% * 2 / 22); width: 100%; height: calc(100% * 10 / 22); display: grid; grid-template: repeat(10, 1fr) / repeat(10, 1fr); touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; }
+#grid > div { padding: 1px; box-shadow: inset 0 0 0 .5px #262323; }
+#grid > div:hover { box-shadow: inset 0 0 0 1.5px #f4475f; }
+#grid > .walled-in { box-shadow: inset 0 0 0 2px #ffd34d; }
+#paddle { position: absolute; left: 40.5%; top: 90%; width: 19%; height: 3.3%; border-radius: 9px; background: #6d1220; }
+#advice { min-height: 3em; }
+#advice.bad { color: #ffd34d; }
+
+#palette { display: grid; gap: 2px; margin-bottom: 14px; }
+#palette button { display: grid; grid-template-columns: 2ch 44px 1fr; gap: 10px; align-items: center; padding: 4px 8px; border-color: transparent; background: none; text-align: left; }
+#palette button[aria-checked="true"] { border-color: var(--red); background: #1d1012; }
+#palette small { display: block; color: var(--ink); line-height: 1.2; }
+#palette .brick { height: 22px; }
+kbd { color: var(--ink); font: inherit; }
+.help { font-size: 12px; }
+
+/* The bricks, close to how web/source/shaders.ts prints them. */
+.brick { display: block; width: 100%; height: 100%; border-radius: 3px; }
+.brick[data-symbol="."] { background: none; }
+#palette .brick[data-symbol="."] { border: 1px dashed #5c5757; }
+.brick[data-symbol="1"] { background: #e6e2d9; }
+.brick[data-symbol="2"] { background: #8f8c87; }
+.brick[data-symbol="3"] { background: radial-gradient(circle, #140205 0 18%, #c2162e 21%); }
+.brick[data-symbol="4"] { background: repeating-linear-gradient(135deg, #b8b5ad 0 5px, #55534f 5px 10px); }
+.brick[data-symbol="5"] { background: repeating-linear-gradient(45deg, #d41a35 0 5px, #580b16 5px 10px); }
+.brick[data-symbol="6"] { background: #850e20; }
+.brick[data-symbol="B"] { background: linear-gradient(#fffaf0 44%, #6b6863 44% 56%, #fffaf0 56%); }
+.brick[data-symbol="#"] { background: repeating-linear-gradient(#5c5a59 0 2px, #3b3a39 2px 4px); border: 2px solid #77736f; }
+.brick[data-symbol="S"] { background: linear-gradient(transparent 44%, #8c051a 44% 56%, transparent 56%), repeating-linear-gradient(90deg, #ed9e99 0 7px, #8c051a 7px 9px); }
+.brick[data-symbol="o"] { border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ff9aa8, #dc1f3a 45%, #6d0a19); }
+.brick[data-symbol="T"] { background: radial-gradient(circle, #f4475f 0 20%, #25060b 45%); border: 1px solid #a31429; }
+.thumbnail .brick { border: 0; border-radius: 0; }
+
+@media (max-width: 960px) { main { grid-template-columns: minmax(280px, 1fr) 250px; } main > :first-child { grid-row: 2; grid-column: 1 / -1; } }

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>level designer</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="designer.js"></script>
+</head>
+<body>
+  <header>
+    <h1>level designer</h1>
+    <span id="file-name"></span>
+    <span id="save-state" role="status"></span>
+    <button id="undo" type="button" title="⌘Z">undo</button>
+    <button id="redo" type="button" title="⇧⌘Z">redo</button>
+    <button id="save" type="button" title="⌘S">save</button>
+  </header>
+  <main>
+    <section aria-label="levels">
+      <ol id="levels"></ol>
+      <div class="row">
+        <button id="add" type="button">new</button>
+        <button id="copy" type="button">duplicate</button>
+        <button id="up" type="button" aria-label="move level up">↑</button>
+        <button id="down" type="button" aria-label="move level down">↓</button>
+        <button id="remove" type="button">delete</button>
+      </div>
+    </section>
+    <section aria-label="picture">
+      <label class="name">name <input id="name" type="text" maxlength="24" autocomplete="off" spellcheck="false"></label>
+      <div id="board"><div id="grid"></div><div id="paddle" aria-hidden="true"></div></div>
+      <p id="advice" role="status"></p>
+    </section>
+    <section aria-label="bricks">
+      <div id="palette" role="radiogroup" aria-label="brick to paint"></div>
+      <label><input id="mirror" type="checkbox"> mirror left and right <kbd>m</kbd></label>
+      <div class="row">
+        <button id="clear" type="button">clear</button>
+        <button id="blood" type="button" title="as written in game/levels.blood">copy as Blood</button>
+      </div>
+      <p class="help">Drag to paint. Right-drag to erase. Press a brick's key to choose it.</p>
+    </section>
+  </main>
+</body>
+</html>

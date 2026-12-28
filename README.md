@@ -77,6 +77,7 @@ So far this has only been built on a Mac. The game itself needs a browser with W
 ```sh
 npm run build
 npm run serve     # http://127.0.0.1:4174
+npm run design    # the level designer
 npm test          # builds, then runs the Blood tests and checks that both languages agree
 npm run check     # type checks (needs deno), Blood check and lint
 ```
@@ -85,11 +86,18 @@ npm run check     # type checks (needs deno), Blood check and lint
 
 Add `?level=5` to the address to start there, `?seed=5` to repeat a game's luck, or `?debug` for keys that drop each power, skip levels and let the computer play. `?autoplay` just plays by itself, and `?autoplay=sepsis,necrosis` shows off the powers you name. `web/source/debug.ts` has the full list.
 
+## Designing levels
+
+`npm run design` opens a level designer in your browser. It starts with the game's levels and saves to `designs/levels.json`, or to another file with `npm run design -- other.json`. Each level is a name and ten rows of ten symbols, the same ones as in `game/levels.blood`.
+
+The game does not read the JSON. "Copy as Blood" copies one level in the form `game/levels.blood` wants.
+
 ## Where things are
 
 | Where | What |
 |---|---|
 | `game/levels.blood` | The levels, as pictures. Name new ones in `web/source/levels.ts` |
+| `designer/`, `tools/design.ts` | The level designer. None of it goes into `dist/` |
 | `game/rules.blood`, `powers.blood` | The rules. They know nothing about drawing |
 | `game/goo.blood`, `spray.blood` | Wobble, and the blood |
 | `game/scene.blood`, `exports.blood` | What the renderer reads, and the functions JavaScript calls |
